@@ -33,8 +33,7 @@ TSP (Traveling Salesperson Problem)
 
 The benchmark scripts in the scripts/ directory utilize the Benchmark and BenchmarkStats classes from quantum-or-lib. They allow you to test multiple encodings or algorithms against the same set of imported or generated problem instances.
 
-```
-Bash
+```bash
 
 # Example: Run a comparative benchmark on 4 cities, using Lehmer and OneHot encodings, across 10 random graphs with 10 runs for each graph per algorithms
 
@@ -64,8 +63,7 @@ To integrate a new OR problem into this repository, follow the strategy pattern 
 3. Implement encodings: Define the state preparation, ansatz generation, and classical decoding logic specific to your problem's structure.
 4. Create a runner: Add a benchmark\_<problem_name>.py script in the scripts/ directory to interface with the benchmarking framework.
 
-```
-Python
+```python
 
 # Example problem definition
 
