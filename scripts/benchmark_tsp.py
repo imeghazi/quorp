@@ -55,13 +55,13 @@ def parse_args():
         help="Number of random instances per encoding (default: 10).",
     )
     parser.add_argument(
-        "--runs", type=int, default=5, help="Runs per instance (default: 5)."
+        "--runs", type=int, default=3, help="Runs per instance (default: 3)."
     )
     parser.add_argument(
-        "--iters", type=int, default=100, help="FVQE iterations per run (default: 100)."
+        "--iters", type=int, default=50, help="FVQE iterations per run (default: 50)."
     )
     parser.add_argument(
-        "--shots", type=int, default=100, help="Measurement shots (default: 100)."
+        "--shots", type=int, default=1000, help="Measurement shots (default: 1000)."
     )
     parser.add_argument(
         "--encodings",
@@ -93,6 +93,7 @@ def main():
     os.makedirs("./img", exist_ok=True)
 
     runner = AerRunner(method="matrix_product_state")
+    backend = "qiskit"
 
     print("\n[TSP Benchmark]")
     print(f"Cities    : {args.size}")
@@ -102,62 +103,67 @@ def main():
     print(f"Iters/run : {args.iters}")
     print(f"Shots/run : {args.shots}")
 
-    all_dfs = []
-
-    for enc_name in args.encodings:
-        encoding = ALL_ENCODINGS[enc_name]
-        print(f"\n{'=' * 60}")
-        print(f"  Encoding: {enc_name}  ({encoding.num_qubits(args.size)} qubits)")
-        print(f"{'=' * 60}")
-
-        # Each instance is a TSPProblem with this encoding
-        # Same seed → same graph across encodings for fair comparison
-        benchmark = Benchmark(
-            algorithms=[
-                AlgorithmConfig(
-                    cls=FVQE,
-                    name=f"FVQE-{enc_name}",
-                    init_kwargs=dict(
-                        ansatz=encoding.ansatz,
-                    ),
-                    run_kwargs=dict(
-                        p=1,
-                        num_iterations=args.iters,
-                        num_shots=args.shots,
-                    ),
+    benchmark = Benchmark(
+        # Global factory produces raw data — the graph
+        problem_factory=lambda seed: TSPProblem.generate_instance(
+            n_cities=4,
+            seed=seed,
+            encoding=OneHotEncoding(),  # default, overridden per algo
+            backend=backend,
+        ),
+        algorithms=[
+            AlgorithmConfig(
+                cls=FVQE,
+                name="FVQE-lehmer",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=LehmerEncoding(),
+                    backend=backend,
                 ),
-            ],
-            runner=runner,
-            problem_factory=lambda seed, enc=encoding: TSPProblem.generate_instance(
-                n_cities=args.size,
-                encoding=enc,
-                seed=seed,
-                backend="qiskit",
+                init_kwargs=dict(ansatz=LehmerEncoding().ansatz),
+                run_kwargs=dict(
+                    p=1,
+                    num_iterations=args.iters,
+                    num_shots=args.shots,
+                ),
             ),
-            instance_params=[{"seed": i} for i in range(args.instances)],
-            n_runs_per_instance=args.runs,
-            include_ilp=False,  # TSP uses solve_exactly, not ILP
-            metrics=MetricsConfig(
-                energy_history=True,
-                best_cost_history=True,
-                n_circuit_executions=True,
-                optimal_cost=True,  # stored from solve_exactly
-                counts=False,
+            AlgorithmConfig(
+                cls=FVQE,
+                name="FVQE-lorenzo",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=LorenzoEncoding(),
+                    backend=backend,
+                ),
+                init_kwargs=dict(ansatz=LorenzoEncoding().ansatz),
+                run_kwargs=dict(
+                    p=1,
+                    num_iterations=args.iters,
+                    num_shots=args.shots,
+                ),
             ),
-            output_dir=args.output_dir,
-            output_level=level,
-            experiment_name=f"tsp_n{args.size}_{enc_name}",
-        )
+        ],
+        runner=runner,
+        instance_params=[{"seed": i} for i in range(args.instances)],
+        n_runs_per_instance=args.runs,
+        include_ilp=False,  # TSP uses solve_exactly, not ILP
+        metrics=MetricsConfig(
+            energy_history=True,
+            best_cost_history=True,
+            n_circuit_executions=True,
+            optimal_cost=True,  # stored from solve_exactly
+            counts=True,
+            optimal_params=True,
+        ),
+        output_dir=args.output_dir,
+        output_level=level,
+        experiment_name=f"tsp_n{args.size}",
+    )
+    df = benchmark.run()
 
-        df = benchmark.run()
-        all_dfs.append(df)
-
-    # Unified stats across all encodings
     print("\n[Computing unified stats...]")
-    import polars as pl
 
-    combined = pl.concat(all_dfs)
-    stats = BenchmarkStats(combined)
+    stats = BenchmarkStats(df)
     stats.compute_all(threshold=0.95)
     stats.summary()
 

@@ -19,7 +19,7 @@ from quantum_or_lib.core.mixins.fvqe import FVQEMixin
 from quantum_or_lib.core.circuit import QCircuit
 
 from .encodings._base import TSPEncoding
-from .encodings.lehmer import LehmerEncoding
+from .encodings.one_hot import OneHotEncoding
 
 
 class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
@@ -37,7 +37,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
         self,
         distance_matrix: np.ndarray,
         encoding: TSPEncoding = None,
-        backend: str = "qiskit",
+        backend: str = "pytket",
         name: str = "TSP",
     ):
         """
@@ -64,7 +64,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
         super().__init__(name=f"TSP-{encoding.name}", backend=backend)
         self.distance_matrix = distance_matrix
         self.n_cities = n
-        self.encoding = encoding or LehmerEncoding()
+        self.encoding = encoding or OneHotEncoding()
 
     # ------------------------------------------------------------------
     # QuantumOptimizationProblem interface
@@ -238,7 +238,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
         max_coord: int = 50,
         seed: int = None,
         encoding: TSPEncoding = None,
-        backend: str = "qiskit",
+        backend: str = "pytket",
     ) -> "TSPProblem":
         """
         Generates a random Euclidean TSP instance.
@@ -291,7 +291,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
         filepath: str,
         format: str = None,
         encoding: TSPEncoding = None,
-        backend: str = "qiskit",
+        backend: str = "pytket",
     ) -> "TSPProblem":
         """
         Loads a TSP instance from file.
@@ -369,7 +369,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
         dirpath: str,
         format: str = None,
         encoding: TSPEncoding = None,
-        backend: str = "qiskit",
+        backend: str = "pytket",
     ) -> list:
         """
         Loads all TSP instances from a directory.
