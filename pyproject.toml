@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quantum-or-problems"
+version = "0.1.0"
+description = "Quantum Operations Research Problems Definition and Solving"
+requires-python = ">=3.10"
+dependencies = [
+    "quantum-or-lib",
+    "numpy",
+    "networkx",
+    "matplotlib",
+    "scipy",
+    "python_tsp",
+    "polars",
+]
+
+[project.optional-dependencies]
+tsplib = ["tsplib95"]

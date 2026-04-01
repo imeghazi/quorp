@@ -1,0 +1,15 @@
+.venv/
+env/
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+/experiments/*
+!/experiments/.gitkeep
+/instances/*
+!/instances/.gitkeep
+/notebooks/*
+!/notebooks/.gitkeep
+img/*
+!/img/.gitkeep

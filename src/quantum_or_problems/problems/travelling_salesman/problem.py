@@ -1,0 +1,474 @@
+"""
+tsp_problem/problem.py
+
+Travelling Salesman Problem encoded for quantum solving with FVQE.
+
+Supports multiple encodings (Lehmer, Gray-Trotter, Lorenzo) as injectable
+strategies, and loading instances from random generation or TSPLIB files.
+
+Exact solver uses python_tsp (dynamic programming) as ground truth.
+"""
+
+import os
+import numpy as np
+import networkx as nx
+from typing import Optional
+
+from quantum_or_lib.core.problem import QuantumOptimizationProblem
+from quantum_or_lib.core.mixins.fvqe import FVQEMixin
+from quantum_or_lib.core.circuit import QCircuit
+
+from .encodings._base import TSPEncoding
+from .encodings.lehmer import LehmerEncoding
+
+
+class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
+    """
+    Travelling Salesman Problem.
+
+    The encoding strategy is injectable — swap encodings without changing
+    the problem definition. Each encoding determines the qubit count,
+    decode function, ansatz, and initial parameters.
+
+    Exact solution via python_tsp dynamic programming.
+    """
+
+    def __init__(
+        self,
+        distance_matrix: np.ndarray,
+        encoding: TSPEncoding = None,
+        backend: str = "qiskit",
+        name: str = "TSP",
+    ):
+        """
+        Args:
+            distance_matrix: square numpy array of inter-city distances.
+                             Shape (n, n), symmetric, zero diagonal.
+            encoding:        TSPEncoding instance. Defaults to LehmerEncoding.
+            backend:         circuit backend, 'qiskit' or 'pytket'.
+            name:            display name for this instance.
+
+        Raises:
+            ValueError: if distance_matrix is not square.
+            ValueError: if n_cities < 3.
+        """
+        if (
+            distance_matrix.ndim != 2
+            or distance_matrix.shape[0] != distance_matrix.shape[1]
+        ):
+            raise ValueError("distance_matrix must be a square 2D numpy array.")
+        n = distance_matrix.shape[0]
+        if n < 3:
+            raise ValueError(f"TSP requires at least 3 cities, got {n}.")
+
+        super().__init__(name=f"TSP-{encoding.name}", backend=backend)
+        self.distance_matrix = distance_matrix
+        self.n_cities = n
+        self.encoding = encoding or LehmerEncoding()
+
+    # ------------------------------------------------------------------
+    # QuantumOptimizationProblem interface
+    # ------------------------------------------------------------------
+
+    @property
+    def num_qubits(self) -> int:
+        return self.encoding.num_qubits(self.n_cities)
+
+    @property
+    def num_decision_qubits(self) -> int:
+        return self.num_qubits  # all qubits are decision qubits for FVQE
+
+    def get_ancillas(self) -> list:
+        return []  # FVQE does not use a diffuser
+
+    def get_state_preparation(self) -> QCircuit:
+        """No state preparation."""
+        n = self.num_qubits
+        qc = QCircuit(n, num_clbits=n, backend=self.backend, name="StatePrepTSP")
+        return qc
+
+    # ------------------------------------------------------------------
+    # FVQEMixin interface
+    # ------------------------------------------------------------------
+
+    def get_hamiltonian(self) -> list:
+        """
+        TSP cost Hamiltonian as (coefficient, pauli_str) list.
+        Not used directly by FVQE (cost computed classically from counts),
+        but required by the mixin interface.
+
+        Returns empty list — FVQE uses cost_fn instead.
+        """
+        return []
+
+    def get_filter_order(self) -> int:
+        return 1
+
+    def get_ansatz_parameters(self) -> dict:
+        return {"initial_params": self.encoding.initial_params(self.n_cities, p=1)}
+
+    # ------------------------------------------------------------------
+    # Classical cost and decode
+    # ------------------------------------------------------------------
+
+    def cost(self, tour: list) -> int:
+        """
+        Computes the total tour cost (sum of edge weights).
+
+        Args:
+            tour: list of city indices (0-indexed permutation).
+
+        Returns:
+            Total tour distance. Returns large penalty for invalid tours
+            (None or repeated cities).
+        """
+        if tour is None:
+            return self._penalty()
+        if len(set(tour)) < self.n_cities:
+            return self._penalty()
+        total = 0
+        for i in range(self.n_cities):
+            total += self.distance_matrix[tour[i]][tour[(i + 1) % self.n_cities]]
+        return int(total)
+
+    def decode(self, bitstring: str) -> Optional[list]:
+        """
+        Decodes a bitstring to a tour using the current encoding.
+
+        Args:
+            bitstring: binary measurement string.
+
+        Returns:
+            Tour as list of city indices, or None if invalid.
+        """
+        return self.encoding.decode(bitstring, self.n_cities)
+
+    def is_feasible(self, bitstring: str, threshold: float | None = None) -> bool:
+        """
+        Checks whether a bitstring encodes a valid solution of the problem below threshold.
+        """
+        try:
+            route = self.decode(bitstring)
+        except (ValueError, TypeError):
+            return False
+
+        if route is None:
+            return False
+
+        if len(route) != self.n_cities or len(set(route)) != self.n_cities:
+            return False
+
+        if threshold is not None:
+            cost = 0.0
+
+            for i in range(self.num_cities):
+                city_a = route[i]
+                city_b = route[(i + 1) % self.num_cities]
+
+                cost += self.distance_matrix[city_a][city_b]
+
+                if cost >= threshold:
+                    return False
+
+        return True
+
+    def _penalty(self) -> int:
+        """Large penalty cost for invalid tours."""
+        return int((self.n_cities + 1) * np.max(self.distance_matrix))
+
+    def tour_gap(self, tour: list, optimal_cost: int) -> float:
+        """
+        Computes the optimality gap in percent.
+
+        Args:
+            tour:         decoded tour.
+            optimal_cost: exact optimal tour cost.
+
+        Returns:
+            Gap = (cost / optimal_cost - 1) * 100
+        """
+        return (self.cost(tour) / optimal_cost - 1) * 100
+
+    # ------------------------------------------------------------------
+    # Exact solver
+    # ------------------------------------------------------------------
+
+    def solve_exactly(self) -> dict:
+        """
+        Solves TSP exactly using dynamic programming (Held-Karp).
+        Requires python_tsp: pip install python_tsp
+
+        Returns:
+            Dict with keys:
+                'tour':      optimal tour (list of city indices).
+                'cost':      optimal tour cost.
+                'solve_time': wall time in seconds.
+
+        Raises:
+            ImportError: if python_tsp is not installed.
+        """
+        try:
+            from python_tsp.exact import solve_tsp_dynamic_programming
+        except ImportError:
+            raise ImportError(
+                "python_tsp is required for exact TSP solving. "
+                "Install with: pip install python_tsp"
+            )
+        import time
+
+        start = time.time()
+        tour, cost = solve_tsp_dynamic_programming(self.distance_matrix)
+        elapsed = time.time() - start
+
+        return {
+            "tour": list(tour),
+            "cost": int(cost),
+            "solve_time": elapsed,
+        }
+
+    # ------------------------------------------------------------------
+    # Instance generation and loading
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def generate_instance(
+        cls,
+        n_cities: int,
+        min_coord: int = 0,
+        max_coord: int = 50,
+        seed: int = None,
+        encoding: TSPEncoding = None,
+        backend: str = "qiskit",
+    ) -> "TSPProblem":
+        """
+        Generates a random Euclidean TSP instance.
+
+        Args:
+            n_cities:  number of cities.
+            min_coord: minimum coordinate value.
+            max_coord: maximum coordinate value.
+            seed:      random seed for reproducibility.
+            encoding:  TSPEncoding to use.
+            backend:   circuit backend.
+
+        Returns:
+            TSPProblem with randomly placed cities.
+
+        Raises:
+            ValueError: if n_cities < 3.
+        """
+        if n_cities < 3:
+            raise ValueError(f"TSP requires at least 3 cities, got {n_cities}.")
+
+        rng = np.random.default_rng(seed)
+        coords = rng.integers(min_coord, max_coord, size=(n_cities, 2))
+
+        distance = np.zeros((n_cities, n_cities), dtype=int)
+        for i in range(n_cities):
+            for j in range(i + 1, n_cities):
+                d = int(
+                    np.sqrt(
+                        (coords[i][0] - coords[j][0]) ** 2
+                        + (coords[i][1] - coords[j][1]) ** 2
+                    )
+                )
+                distance[i][j] = d
+                distance[j][i] = d
+
+        instance = cls(
+            distance_matrix=distance,
+            encoding=encoding,
+            backend=backend,
+            name=f"TSP-{n_cities}",
+        )
+        instance._coords = coords  # store for visualisation
+        instance._source_id = f"random_n{n_cities}_seed{seed}"
+        return instance
+
+    @classmethod
+    def from_file(
+        cls,
+        filepath: str,
+        format: str = None,
+        encoding: TSPEncoding = None,
+        backend: str = "qiskit",
+    ) -> "TSPProblem":
+        """
+        Loads a TSP instance from file.
+
+        Supported formats:
+            'tsplib' — TSPLIB95 format (.tsp files)
+            'json'   — simple JSON with distance_matrix key
+            None     — inferred from extension (.tsp → tsplib, .json → json)
+
+        Args:
+            filepath: path to the instance file.
+            format:   format hint.
+            encoding: TSPEncoding to use.
+            backend:  circuit backend.
+
+        Returns:
+            TSPProblem loaded from file.
+
+        Raises:
+            ImportError: if tsplib95 not installed for TSPLIB format.
+            ValueError:  if format is unsupported.
+        """
+        import os
+
+        ext = os.path.splitext(filepath)[1].lower()
+        format = format or {".tsp": "tsplib", ".json": "json"}.get(ext, "tsplib")
+
+        if format == "tsplib":
+            instance = cls._from_tsplib(filepath, encoding, backend)
+        elif format == "json":
+            instance = cls._from_json(filepath, encoding, backend)
+        else:
+            raise ValueError(
+                f"Unsupported format: '{format}'. Choose 'tsplib' or 'json'."
+            )
+
+        instance._source_file = filepath
+        return instance
+
+    @classmethod
+    def _from_tsplib(cls, filepath, encoding, backend):
+        try:
+            import tsplib95
+        except ImportError:
+            raise ImportError(
+                "tsplib95 is required to load TSPLIB files. "
+                "Install with: pip install tsplib95"
+            )
+        problem = tsplib95.load(filepath)
+        n = problem.dimension
+        distance = np.zeros((n, n), dtype=int)
+        for i in range(n):
+            for j in range(n):
+                distance[i][j] = problem.wfunc(i + 1, j + 1)
+        name = problem.name or os.path.basename(filepath)
+        return cls(
+            distance_matrix=distance, encoding=encoding, backend=backend, name=name
+        )
+
+    @classmethod
+    def _from_json(cls, filepath, encoding, backend):
+        import json
+
+        with open(filepath) as f:
+            data = json.load(f)
+        distance = np.array(data["distance_matrix"])
+        name = data.get("name", "TSP")
+        return cls(
+            distance_matrix=distance, encoding=encoding, backend=backend, name=name
+        )
+
+    @classmethod
+    def from_directory(
+        cls,
+        dirpath: str,
+        format: str = None,
+        encoding: TSPEncoding = None,
+        backend: str = "qiskit",
+    ) -> list:
+        """
+        Loads all TSP instances from a directory.
+
+        Args:
+            dirpath:  path to directory.
+            format:   format hint applied to all files.
+            encoding: TSPEncoding to use for all instances.
+            backend:  circuit backend.
+
+        Returns:
+            List of TSPProblem instances.
+        """
+        import os
+
+        instances = []
+        for filename in sorted(os.listdir(dirpath)):
+            filepath = os.path.join(dirpath, filename)
+            if os.path.isfile(filepath):
+                try:
+                    instances.append(
+                        cls.from_file(
+                            filepath, format=format, encoding=encoding, backend=backend
+                        )
+                    )
+                except Exception:
+                    pass
+        return instances
+
+    # ------------------------------------------------------------------
+    # Visualisation
+    # ------------------------------------------------------------------
+
+    def draw_instance(self, filepath: str = "./img/tsp_instance.png"):
+        """Draws the TSP graph."""
+        import matplotlib.pyplot as plt
+
+        G = self._build_graph()
+        pos = (
+            {i: tuple(self._coords[i]) for i in range(self.n_cities)}
+            if hasattr(self, "_coords")
+            else nx.spring_layout(G, seed=42)
+        )
+        nx.draw(G, pos, with_labels=True, node_size=500, node_color="lightblue")
+        edge_labels = nx.get_edge_attributes(G, "weight")
+        nx.draw_networkx_edge_labels(G, pos, edge_labels)
+        plt.savefig(filepath, dpi=150, bbox_inches="tight")
+        plt.close()
+        print(f"Instance saved to {filepath}")
+
+    def draw_solution(
+        self,
+        tour: list,
+        filepath: str = "./img/tsp_solution.png",
+        optimal_tour: list = None,
+    ):
+        """
+        Draws the TSP graph with the solution tour highlighted.
+
+        Args:
+            tour:          solved tour (list of city indices).
+            filepath:      output image path.
+            optimal_tour:  if provided, also draws optimal in dashed green.
+        """
+        import matplotlib.pyplot as plt
+
+        G = self._build_graph()
+        pos = (
+            {i: tuple(self._coords[i]) for i in range(self.n_cities)}
+            if hasattr(self, "_coords")
+            else nx.spring_layout(G, seed=42)
+        )
+
+        nx.draw_networkx_nodes(G, pos, node_size=500, node_color="lightblue")
+        nx.draw_networkx_labels(G, pos)
+
+        # Draw tour edges
+        tour_edges = [
+            (tour[i], tour[(i + 1) % self.n_cities]) for i in range(self.n_cities)
+        ]
+        nx.draw_networkx_edges(G, pos, edgelist=tour_edges, width=2, edge_color="red")
+
+        if optimal_tour:
+            opt_edges = [
+                (optimal_tour[i], optimal_tour[(i + 1) % self.n_cities])
+                for i in range(self.n_cities)
+            ]
+            nx.draw_networkx_edges(
+                G, pos, edgelist=opt_edges, width=1, edge_color="green", style="dashed"
+            )
+
+        cost = self.cost(tour)
+        plt.title(f"TSP Solution — Cost: {cost}")
+        plt.savefig(filepath, dpi=150, bbox_inches="tight")
+        plt.close()
+        print(f"Solution saved to {filepath}")
+
+    def _build_graph(self) -> nx.Graph:
+        G = nx.complete_graph(self.n_cities)
+        for i, j, d in G.edges(data=True):
+            d["weight"] = self.distance_matrix[i][j]
+        return G
