@@ -17,7 +17,7 @@ import argparse
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import AerRunner, IBMRunner
+from quantum_or_lib.runners import MatchaRunner
 from quantum_or_lib.core.output import OutputLevel
 
 
@@ -52,10 +52,6 @@ def parse_args():
     )
     source.add_argument("--file", type=str, help="Path to a TSPLIB .tsp file.")
 
-    backend = parser.add_mutually_exclusive_group(required=True)
-    backend.add_argument("--local", action="store_true")
-    backend.add_argument("--remote", action="store_true")
-
     parser.add_argument("--encoding", required=True, choices=list(ENCODINGS.keys()))
     parser.add_argument(
         "--iters", type=int, default=100, help="FVQE iterations (default: 100)."
@@ -66,12 +62,7 @@ def parse_args():
     parser.add_argument(
         "--seed", type=int, default=None, help="Random seed for instance generation."
     )
-    parser.add_argument(
-        "--token",
-        type=str,
-        default=None,
-        help="IBM Quantum API token (required with --remote).",
-    )
+
     parser.add_argument(
         "--output", default="compact", choices=["compact", "verbose", "debug"]
     )
@@ -90,25 +81,19 @@ def main():
     os.makedirs("./img", exist_ok=True)
 
     # Runner
-    if args.remote:
-        if not args.token:
-            sys.exit("--token required with --remote.")
-        runner = IBMRunner(token=args.token)
-        print(f"Backend: IBM — {runner.backend_name}")
-    else:
-        runner = AerRunner(method="matrix_product_state")
-        print("Backend: Aer MPS simulator")
+
+    runner = MatchaRunner()
+    print("Backend: Matcha Runner")
 
     # Problem
     if args.file:
-        problem = TSPProblem.from_file(args.file, encoding=encoding, backend="qiskit")
+        problem = TSPProblem.from_file(args.file, encoding=encoding)
         print(f"Loaded : {args.file}")
     else:
         problem = TSPProblem.generate_instance(
             n_cities=args.size,
             encoding=encoding,
             seed=args.seed,
-            backend="qiskit",
         )
         print(f"Generated: {args.size}-city random instance (seed={args.seed})")
 

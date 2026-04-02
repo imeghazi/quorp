@@ -16,7 +16,7 @@ import os
 import argparse
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import AerRunner
+from quantum_or_lib.runners import MatchaRunner
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.benchmarking import Benchmark, AlgorithmConfig, MetricsConfig
 from quantum_or_lib.stats import BenchmarkStats
@@ -92,8 +92,8 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
-    runner = AerRunner(method="matrix_product_state")
-    backend = "qiskit"
+    runner = MatchaRunner()
+    backend = "pytket"
 
     print("\n[TSP Benchmark]")
     print(f"Cities    : {args.size}")
