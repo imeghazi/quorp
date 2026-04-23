@@ -45,7 +45,7 @@ EDGES = [
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Quantum Vertex Cover Solver")
-    parser.add_argument("--nodes", type=int, default=N_NODES)
+    parser.add_argument("--size", type=int, default=N_NODES)
     parser.add_argument("--shots", type=int, default=100)
     parser.add_argument(
         "--output", default="compact", choices=["compact", "verbose", "debug"]
@@ -77,7 +77,7 @@ def main():
 
     # Problem
     problem = VertexCoverProblem(
-        n_nodes=args.nodes,
+        n_nodes=args.size,
         edges=EDGES,
         backend="qiskit",
     )
@@ -86,12 +86,7 @@ def main():
     print(f"Qubits   : {problem.num_qubits}  (decision: {problem.num_decision_qubits})")
 
     # ILP ground truth
-    print("\n[ILP — exact solution]")
     classical = problem.solve_ilp(output_level=level)
-    print(f"Status   : {classical['status']}")
-    print(f"Cover    : {classical['decoded']}")
-    print(f"Size     : {int(classical['objective'])}")
-    print(f"Time     : {classical['solve_time']:.4f}s")
 
     # Grover
     algorithm = Grover(
@@ -102,7 +97,7 @@ def main():
     )
 
     result = algorithm.run(
-        initial_threshold=args.nodes,
+        initial_threshold=args.size,
         num_shots=args.shots,
         output_level=level,
     )

@@ -13,3 +13,7 @@ __pycache__/
 !/notebooks/.gitkeep
 img/*
 !/img/.gitkeep
+.python-version
+
+data/in
+data/out

@@ -24,13 +24,14 @@ Oracle structure:
 import math
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
 from quantum_or_lib.core.mixins.grover import GroverMixin
+from quantum_or_lib.core.mixins.ilp import ILPMixin
 from quantum_or_lib.core.circuit import QCircuit
 from quantum_or_lib.primitives.encodings import encode
 from quantum_or_lib.arithmetic.comparators import apply_leq
 from quantum_or_lib.arithmetic.counting import apply_popcount, apply_un_popcount
 
 
-class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin):
+class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
     """
     Minimum Vertex Cover problem.
 
@@ -124,7 +125,7 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin):
         buffer = list(range(offset, offset + k))
         offset += k
         carry = list(range(offset, offset + 1))
-        offset += 1
+        offsILPMixinet += 1
         inf = list(range(offset, offset + 1))
         offset += 1
         anc = list(range(offset, offset + m))
@@ -289,3 +290,9 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin):
             if bitstring[u - 1] == "0" and bitstring[v - 1] == "0":
                 return False
         return True
+
+    def solve_exactly():
+        pass
+    
+    def draw_solution():
+        pass

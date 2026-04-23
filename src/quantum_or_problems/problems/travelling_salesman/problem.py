@@ -16,13 +16,14 @@ from typing import Optional
 
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
+from quantum_or_lib.core.mixins.ilp import ILPMixin
 from quantum_or_lib.core.circuit import QCircuit
 
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
 
 
-class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
+class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
     """
     Travelling Salesman Problem.
 
@@ -79,7 +80,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
         return self.num_qubits  # all qubits are decision qubits for FVQE
 
     def get_ancillas(self) -> list:
-        return []  # FVQE does not use a diffuser
+        return [] 
 
     def get_state_preparation(self) -> QCircuit:
         """No state preparation."""
@@ -216,15 +217,104 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin):
             )
         import time
 
+        print("\n[Exact solution — dynamic programming]")
+
         start = time.time()
         tour, cost = solve_tsp_dynamic_programming(self.distance_matrix)
         elapsed = time.time() - start
 
+        print(f"Optimal tour : {list(tour)}")
+        print(f"Optimal cost : {int(cost)}  ({elapsed:.3f}s)")
+    
         return {
             "tour": list(tour),
             "cost": int(cost),
             "solve_time": elapsed,
+            "is_optimal": True,
         }
+        
+    def get_ilp_model(self):
+        """
+        Builds and returns the ILP model for the TSP problem 
+        using the Miller-Tucker-Zemlin (MTZ) formulation.
+        """
+        import pulp
+        n = len(self.distance_matrix)
+        nodes = list(range(n))
+        
+        prob = pulp.LpProblem("TSP_Model", pulp.LpMinimize)
+        
+        x = pulp.LpVariable.dicts("x", (nodes, nodes), cat=pulp.LpBinary)
+        u = pulp.LpVariable.dicts("u", nodes, lowBound=1, upBound=n-1, cat=pulp.LpInteger)
+        
+        prob += pulp.lpSum(
+            self.distance_matrix[i][j] * x[i][j] 
+            for i in nodes for j in nodes if i != j
+        ), "Total_Distance"
+        
+        for i in nodes:
+            prob += x[i][i] == 0 
+            
+            prob += pulp.lpSum(x[i][j] for j in nodes if i != j) == 1, f"Out_{i}"
+            
+            prob += pulp.lpSum(x[j][i] for j in nodes if i != j) == 1, f"In_{i}"
+            
+        for i in range(1, n):
+            for j in range(1, n):
+                if i != j:
+                    prob += u[i] - u[j] + n * x[i][j] <= n - 1, f"MTZ_{i}_{j}"
+                    
+        return prob
+    
+    def solve_ilp(self, **kwargs) -> dict:
+        """
+        Solves the ILP and remaps the generic output to exactly match 
+        the format of solve_exactly() for seamless downstream use.
+        """
+        raw_result = super().solve_ilp(**kwargs)
+        
+        return {
+            "tour": raw_result["decoded"],
+            "cost": int(raw_result.get("objective", raw_result.get("cost", 0))),
+            "solve_time": raw_result.get("time", raw_result.get("solve_time", 0.0)),
+            "is_optimal": raw_result["is_opt"],
+        }
+        
+    def decode_ilp_solution(self, variables: dict) -> list:
+        """
+        Converts PuLP binary variables back into a sequenced tour list.
+        Expects variables named 'x_i_j'.
+        """
+        n = self.n_cities
+        edges = []
+        
+        for i in range(n):
+            for j in range(n):
+                if i != j:
+                    var_name = f"x_{i}_{j}"
+                    if variables.get(var_name, 0.0) > 0.5:
+                        edges.append((i, j))
+                        
+        if not edges:
+            return []
+            
+        tour = [0]
+        current_node = 0
+        for _ in range(n - 1):
+            next_node = next(v for u, v in edges if u == current_node)
+            tour.append(next_node)
+            current_node = next_node
+            
+        return tour
+
+    def format_solution(self, decoded: list) -> str:
+        """
+        Returns a human-readable string for the tour.
+        """
+        if not decoded:
+            return "No valid tour found."
+        
+        return " -> ".join(str(city) for city in decoded)
 
     # ------------------------------------------------------------------
     # Instance generation and loading

@@ -17,7 +17,7 @@ import argparse
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import MatchaRunner
+from quantum_or_lib.runners import MatchaRunner, AerRunner
 from quantum_or_lib.core.output import OutputLevel
 
 
@@ -82,8 +82,12 @@ def main():
 
     # Runner
 
-    runner = MatchaRunner()
-    print("Backend: Matcha Runner")
+    #runner = MatchaRunner()
+    #print("Backend: Matcha Runner")
+    
+    runner = AerRunner()
+    print("Backend: Aer Runner")
+
 
     # Problem
     if args.file:
@@ -103,10 +107,8 @@ def main():
     print(f"Distance matrix:\n{problem.distance_matrix}")
 
     # Exact solution
-    print("\n[Exact solution — dynamic programming]")
-    exact = problem.solve_exactly()
-    print(f"Optimal tour : {exact['tour']}")
-    print(f"Optimal cost : {exact['cost']}  ({exact['solve_time']:.3f}s)")
+   
+    exact = problem.solve_ilp(output_level=level)
 
     algorithm = FVQE(
         problem=problem,
@@ -132,9 +134,9 @@ def main():
     print(f"{'─' * 44}")
     print(f"{'Cost':20s}  {exact['cost']:>10}  {cost:>10}")
     print(f"{'Gap (%)':20s}  {'0.00':>10}  {gap:>10.2f}")
-    print(f"{'Optimal reached':20s}  {'—':>10}  {str(cost == exact['cost']):>10}")
+    print(f"{'Optimal reached':20s}  {str(exact["is_optimal"]):>10}  {str(cost == exact['cost']):>10}")
 
-    print(f"\nFVQE tour : {tour}")
+    print(f"\nFVQE tour : {problem.format_solution(tour)}")
 
     reponse = input("\n> Export results as CSV ? (y/n) : ").strip().lower()
     if reponse in ["y", "yes", "o", "oui"]:
@@ -157,11 +159,14 @@ def main():
                 "gap_to_opt": gap,
             },
         )
-    problem.draw_solution(
-        tour,
-        filepath="./img/tsp_solution.png",
-        optimal_tour=exact["tour"],
-    )
+        
+    reponse = input("\n> Draw best solution found ? (y/n) : ").strip().lower()
+    if reponse in ["y", "yes", "o", "oui"]:
+        problem.draw_solution(
+            tour,
+            filepath="./img/tsp_solution.png",
+            optimal_tour=exact["tour"],
+        )
 
 
 if __name__ == "__main__":

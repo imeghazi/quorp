@@ -18,8 +18,8 @@ dependencies = [
 
 
 [project.optional-dependencies]
-tsp = ["tsplib95", "python-tsp","networkx","matplotlib",]
-
+tsp = ["networkx","matplotlib",]
 qiskit = ["quantum-or-lib[qiskit]"]
 matcha = ["quantum-or-lib[matcha]"]
+ilp = ["quantum-or-lib[ilp]"]
 ibm = ["quantum-or-lib[ibm]"]
