@@ -17,7 +17,7 @@ import argparse
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import MatchaRunner, AerRunner, NumpyFastRunner
+from quantum_or_lib.runners import MatchaRunner, AerRunner, NumpyFastRunner, MyQlmRunner, PennyLaneRunner
 from quantum_or_lib.core.output import OutputLevel
 
 
@@ -83,8 +83,11 @@ def main():
     # Runner
 
     #runner = MatchaRunner()
-    runner = NumpyFastRunner()
-    #runner = AerRunner()
+    #runner = NumpyFastRunner()
+    runner = AerRunner()
+    #runner = MyQlmRunner()
+    #runner = PennyLaneRunner()
+
     print(f"Backend: {runner.__class__.__name__}")
 
 

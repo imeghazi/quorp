@@ -21,6 +21,8 @@ dependencies = [
 [project.optional-dependencies]
 tsp = ["networkx","matplotlib",]
 qiskit = ["quantum-or-lib[qiskit]"]
+myqlm = ["quantum-or-lib[myqlm]"]
+pennylane = ["quantum-or-lib[pennylane]"]
 matcha = ["quantum-or-lib[matcha]"]
 ilp = ["quantum-or-lib[ilp]"]
 ibm = ["quantum-or-lib[ibm]"]
