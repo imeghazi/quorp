@@ -38,7 +38,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         self,
         distance_matrix: np.ndarray,
         encoding: TSPEncoding = None,
-        backend: str = "pytket",
         name: str = "TSP",
     ):
         """
@@ -46,7 +45,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
             distance_matrix: square numpy array of inter-city distances.
                              Shape (n, n), symmetric, zero diagonal.
             encoding:        TSPEncoding instance. Defaults to LehmerEncoding.
-            backend:         circuit backend, 'qiskit' or 'pytket'.
             name:            display name for this instance.
 
         Raises:
@@ -62,7 +60,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         if n < 3:
             raise ValueError(f"TSP requires at least 3 cities, got {n}.")
 
-        super().__init__(name=f"TSP-{encoding.name}", backend=backend)
+        super().__init__(name=f"TSP-{encoding.name}")
         self.distance_matrix = distance_matrix
         self.n_cities = n
         self.encoding = encoding or OneHotEncoding()
@@ -85,7 +83,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
     def get_state_preparation(self) -> QCircuit:
         """No state preparation."""
         n = self.num_qubits
-        qc = QCircuit(n, num_clbits=n, backend=self.backend, name="StatePrepTSP")
+        qc = QCircuit(n, num_clbits=n, name="StatePrepTSP")
         return qc
 
     # ------------------------------------------------------------------
@@ -328,7 +326,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         max_coord: int = 50,
         seed: int = None,
         encoding: TSPEncoding = None,
-        backend: str = "pytket",
     ) -> "TSPProblem":
         """
         Generates a random Euclidean TSP instance.
@@ -339,7 +336,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
             max_coord: maximum coordinate value.
             seed:      random seed for reproducibility.
             encoding:  TSPEncoding to use.
-            backend:   circuit backend.
 
         Returns:
             TSPProblem with randomly placed cities.
@@ -368,7 +364,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         instance = cls(
             distance_matrix=distance,
             encoding=encoding,
-            backend=backend,
             name=f"TSP-{n_cities}",
         )
         instance._coords = coords  # store for visualisation
@@ -381,7 +376,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         filepath: str,
         format: str = None,
         encoding: TSPEncoding = None,
-        backend: str = "pytket",
     ) -> "TSPProblem":
         """
         Loads a TSP instance from file.
@@ -395,7 +389,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
             filepath: path to the instance file.
             format:   format hint.
             encoding: TSPEncoding to use.
-            backend:  circuit backend.
 
         Returns:
             TSPProblem loaded from file.
@@ -410,9 +403,9 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         format = format or {".tsp": "tsplib", ".json": "json"}.get(ext, "tsplib")
 
         if format == "tsplib":
-            instance = cls._from_tsplib(filepath, encoding, backend)
+            instance = cls._from_tsplib(filepath, encoding)
         elif format == "json":
-            instance = cls._from_json(filepath, encoding, backend)
+            instance = cls._from_json(filepath, encoding)
         else:
             raise ValueError(
                 f"Unsupported format: '{format}'. Choose 'tsplib' or 'json'."
@@ -422,7 +415,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         return instance
 
     @classmethod
-    def _from_tsplib(cls, filepath, encoding, backend):
+    def _from_tsplib(cls, filepath, encoding):
         try:
             import tsplib95
         except ImportError:
@@ -438,11 +431,11 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
                 distance[i][j] = problem.wfunc(i + 1, j + 1)
         name = problem.name or os.path.basename(filepath)
         return cls(
-            distance_matrix=distance, encoding=encoding, backend=backend, name=name
+            distance_matrix=distance, encoding=encoding, name=name
         )
 
     @classmethod
-    def _from_json(cls, filepath, encoding, backend):
+    def _from_json(cls, filepath, encoding):
         import json
 
         with open(filepath) as f:
@@ -450,7 +443,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         distance = np.array(data["distance_matrix"])
         name = data.get("name", "TSP")
         return cls(
-            distance_matrix=distance, encoding=encoding, backend=backend, name=name
+            distance_matrix=distance, encoding=encoding, name=name
         )
 
     @classmethod
@@ -459,7 +452,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         dirpath: str,
         format: str = None,
         encoding: TSPEncoding = None,
-        backend: str = "pytket",
     ) -> list:
         """
         Loads all TSP instances from a directory.
@@ -468,7 +460,6 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
             dirpath:  path to directory.
             format:   format hint applied to all files.
             encoding: TSPEncoding to use for all instances.
-            backend:  circuit backend.
 
         Returns:
             List of TSPProblem instances.
@@ -482,7 +473,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
                 try:
                     instances.append(
                         cls.from_file(
-                            filepath, format=format, encoding=encoding, backend=backend
+                            filepath, format=format, encoding=encoding
                         )
                     )
                 except Exception:

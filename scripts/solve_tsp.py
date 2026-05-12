@@ -17,7 +17,7 @@ import argparse
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import MatchaRunner, AerRunner
+from quantum_or_lib.runners import MatchaRunner, AerRunner, NumpyFastRunner
 from quantum_or_lib.core.output import OutputLevel
 
 
@@ -83,10 +83,9 @@ def main():
     # Runner
 
     #runner = MatchaRunner()
-    #print("Backend: Matcha Runner")
-    
-    runner = AerRunner()
-    print("Backend: Aer Runner")
+    runner = NumpyFastRunner()
+    #runner = AerRunner()
+    print(f"Backend: {runner.__class__.__name__}")
 
 
     # Problem
@@ -134,7 +133,7 @@ def main():
     print(f"{'─' * 44}")
     print(f"{'Cost':20s}  {exact['cost']:>10}  {cost:>10}")
     print(f"{'Gap (%)':20s}  {'0.00':>10}  {gap:>10.2f}")
-    print(f"{'Optimal reached':20s}  {str(exact["is_optimal"]):>10}  {str(cost == exact['cost']):>10}")
+    print(f"{'Optimal reached':20s}  {str(exact['is_optimal']):>10}  {str(cost == exact['cost']):>10}")
 
     print(f"\nFVQE tour : {problem.format_solution(tour)}")
 
