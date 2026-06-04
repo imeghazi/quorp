@@ -15,11 +15,20 @@ dependencies = [
     "quantum-or-lib",
     "numpy",
     "polars",
+    "platformdirs",
 ]
 
 
 [project.optional-dependencies]
+
+#algorithms
+vqa = ["scipy", "sympy"]
+qubo = ["pyqubo"]
+
+#problems
 tsp = ["networkx","matplotlib",]
+
+#runners
 qiskit = ["quantum-or-lib[qiskit]"]
 myqlm = ["quantum-or-lib[myqlm]"]
 pennylane = ["quantum-or-lib[pennylane]"]

@@ -1,6 +1,6 @@
 from .lehmer import LehmerEncoding
 from .gray_trotter import GrayTrotterEncoding
-from .lorenzo import LorenzoEncoding
+from .group import GroupEncoding
 from .one_hot import OneHotEncoding
 
 
@@ -9,4 +9,5 @@ __all__ = [
     "GrayTrotterEncoding",
     "LorenzoEncoding",
     "OneHotEncoding",
+    "GroupEncoding"
 ]

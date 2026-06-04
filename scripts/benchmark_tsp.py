@@ -16,7 +16,7 @@ import os
 import argparse
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import MatchaRunner
+from quantum_or_lib.runners import NumpyFastRunner
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.benchmarking import Benchmark, AlgorithmConfig, MetricsConfig
 from quantum_or_lib.stats import BenchmarkStats
@@ -31,10 +31,9 @@ from quantum_or_problems.problems.travelling_salesman.encodings import (
 
 
 ALL_ENCODINGS = {
-    "one_hot": OneHotEncoding(),
     "lehmer": LehmerEncoding(),
     "gray_trotter": GrayTrotterEncoding(),
-    "lorenzo": LorenzoEncoding(),
+    #"lorenzo": LorenzoEncoding(),
 }
 
 
@@ -58,10 +57,10 @@ def parse_args():
         "--runs", type=int, default=3, help="Runs per instance (default: 3)."
     )
     parser.add_argument(
-        "--iters", type=int, default=50, help="FVQE iterations per run (default: 50)."
+        "--iters", type=int, default=10, help="FVQE iterations per run (default: 50)."
     )
     parser.add_argument(
-        "--shots", type=int, default=1000, help="Measurement shots (default: 1000)."
+        "--shots", type=int, default=100, help="Measurement shots (default: 1000)."
     )
     parser.add_argument(
         "--encodings",
@@ -92,24 +91,19 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
-    runner = MatchaRunner()
-    backend = "pytket"
+    runner = NumpyFastRunner()
 
     print("\n[TSP Benchmark]")
     print(f"Cities    : {args.size}")
     print(f"Encodings : {args.encodings}")
-    print(f"Instances : {args.instances}")
-    print(f"Runs/inst : {args.runs}")
     print(f"Iters/run : {args.iters}")
     print(f"Shots/run : {args.shots}")
 
     benchmark = Benchmark(
-        # Global factory produces raw data — the graph
         problem_factory=lambda seed: TSPProblem.generate_instance(
-            n_cities=4,
+            n_cities=args.size,
             seed=seed,
             encoding=OneHotEncoding(),  # default, overridden per algo
-            backend=backend,
         ),
         algorithms=[
             AlgorithmConfig(
@@ -118,7 +112,6 @@ def main():
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=LehmerEncoding(),
-                    backend=backend,
                 ),
                 init_kwargs=dict(ansatz=LehmerEncoding().ansatz),
                 run_kwargs=dict(
@@ -129,24 +122,24 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-lorenzo",
+                name="FVQE-gray_trotter",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=LorenzoEncoding(),
-                    backend=backend,
+                    encoding=GrayTrotterEncoding(),
                 ),
-                init_kwargs=dict(ansatz=LorenzoEncoding().ansatz),
+                init_kwargs=dict(ansatz=GrayTrotterEncoding().ansatz),
                 run_kwargs=dict(
                     p=1,
                     num_iterations=args.iters,
                     num_shots=args.shots,
                 ),
             ),
+
         ],
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],
         n_runs_per_instance=args.runs,
-        include_ilp=False,  # TSP uses solve_exactly, not ILP
+        include_ilp=True,
         metrics=MetricsConfig(
             energy_history=True,
             best_cost_history=True,
@@ -167,16 +160,27 @@ def main():
     stats.compute_all(threshold=0.95)
     stats.summary()
 
-    # Per-encoding summary
-    for enc_name in args.encodings:
-        print(f"\n  [{enc_name}]")
-        stats.filter(algorithm=f"FVQE-{enc_name}").summary()
-
     # Export
     stats_path = os.path.join(args.output_dir, f"tsp_n{args.size}_stats.csv")
     stats.to_csv(stats_path, aggregated=True)
-    print(f"\nStats saved to {stats_path}")
 
 
 if __name__ == "__main__":
     main()
+    
+
+                
+            #     AlgorithmConfig(
+            #     cls=FVQE,
+            #     name="FVQE-lorenzo",
+            #     problem_wrapper=lambda p: TSPProblem(
+            #         distance_matrix=p.distance_matrix,
+            #         encoding=LorenzoEncoding(),
+            #     ),
+            #     init_kwargs=dict(ansatz=LorenzoEncoding().ansatz),
+            #     run_kwargs=dict(
+            #         p=1,
+            #         num_iterations=args.iters,
+            #         num_shots=args.shots,
+            #     ),
+            # ),

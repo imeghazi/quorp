@@ -26,15 +26,15 @@ from quantum_or_problems.problems.travelling_salesman.encodings import (
     OneHotEncoding,
     LehmerEncoding,
     GrayTrotterEncoding,
-    LorenzoEncoding,
+    GroupEncoding,
 )
 
 
 ENCODINGS = {
     "one_hot": OneHotEncoding,
-    "lehmer": LehmerEncoding(),
-    "gray_trotter": GrayTrotterEncoding(),
-    "lorenzo": LorenzoEncoding(),
+    "lehmer": LehmerEncoding,
+    "gray_trotter": GrayTrotterEncoding,
+    "group": GroupEncoding,
 }
 
 
@@ -77,14 +77,14 @@ def parse_args():
 def main():
     args = parse_args()
     level = OutputLevel(args.output)
-    encoding = ENCODINGS[args.encoding]
+    encoding = ENCODINGS[args.encoding]()
     os.makedirs("./img", exist_ok=True)
 
     # Runner
 
     #runner = MatchaRunner()
-    #runner = NumpyFastRunner()
-    runner = AerRunner()
+    runner = NumpyFastRunner()
+    #runner = AerRunner()
     #runner = MyQlmRunner()
     #runner = PennyLaneRunner()
 

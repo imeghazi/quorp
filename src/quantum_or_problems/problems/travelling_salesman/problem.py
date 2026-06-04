@@ -13,17 +13,20 @@ import os
 import numpy as np
 import networkx as nx
 from typing import Optional
+from pyqubo import Array, Constraint
 
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
 from quantum_or_lib.core.mixins.ilp import ILPMixin
+from quantum_or_lib.core.mixins.qaoa import QAOAMixin
 from quantum_or_lib.core.circuit import QCircuit
+from quantum_or_lib.converters.ising import ising_to_pauli_strings, qubo_to_ising
 
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
 
 
-class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
+class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
     """
     Travelling Salesman Problem.
 
@@ -65,9 +68,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         self.n_cities = n
         self.encoding = encoding or OneHotEncoding()
 
-    # ------------------------------------------------------------------
     # QuantumOptimizationProblem interface
-    # ------------------------------------------------------------------
 
     @property
     def num_qubits(self) -> int:
@@ -86,9 +87,15 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         qc = QCircuit(n, num_clbits=n, name="StatePrepTSP")
         return qc
 
-    # ------------------------------------------------------------------
+    def uniform_superposition(self) -> QCircuit:
+        """ Useful for QAOA """
+        n = self.num_qubits
+        qc = QCircuit(n, num_clbits=n, name="StatePrep-QAOA-TSP")
+        for q in range(n):
+            qc.h(q)
+        return qc
+
     # FVQEMixin interface
-    # ------------------------------------------------------------------
 
     def get_hamiltonian(self) -> list:
         """
@@ -105,10 +112,62 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
 
     def get_ansatz_parameters(self) -> dict:
         return {"initial_params": self.encoding.initial_params(self.n_cities, p=1)}
+        
+    # QAOAMixin interface
+    
+    def get_cost_hamiltonian(self) -> list:
+        """
+        TSP cost Hamiltonian for QAOA using one-hot encoding.
 
-    # ------------------------------------------------------------------
+        Qubit ordering: x_{city, time} → qubit index = city * n + time
+        Total qubits: n_cities²
+
+        H = A * H_constraints + B * H_distances
+        - H_constraints: penalises rows/cols != 1 (one city per time, one time per city)
+        - H_distances: encodes edge costs between consecutive time steps
+
+        Returns:
+            List of (coefficient, pauli_string) tuples.
+        """
+        n = self.n_cities
+        num_q = n ** 2
+        
+        x = Array.create('x', shape=(n, n), vartype='BINARY')
+        cost = 0.0
+        for i in range(n):
+            for j in range(n):
+                if i != j:
+                    d = float(self.distance_matrix[i][j])
+                    for t in range(n):
+                        cost += d * x[i, t] * x[j, (t + 1) % n]
+
+        time_constraints = sum(Constraint((sum(x[i, t] for i in range(n)) - 1)**2, label=f"t_{t}") for t in range(n))
+        city_constraints = sum(Constraint((sum(x[i, t] for t in range(n)) - 1)**2, label=f"c_{i}") for i in range(n))
+
+        A_penalty = float(np.max(self.distance_matrix) * n)
+        H_qubo = cost + A_penalty * (time_constraints + city_constraints)
+        
+        model = H_qubo.compile()
+        
+        A_penalty = float(np.max(self.distance_matrix) * n)
+        raw_qubo, classical_offset = model.to_qubo(feed_dict={"A": A_penalty})
+        
+        index_map = {f"x[{i}][{t}]": i * n + t for i in range(n) for t in range(n)}
+        
+        qubo_dict = {}
+        for (u, v), coeff in raw_qubo.items():
+            mapped_u = index_map[u]
+            mapped_v = index_map[v]
+            key = tuple(sorted((mapped_u, mapped_v)))
+            qubo_dict[key] = qubo_dict.get(key, 0.0) + coeff
+
+        ising_offset, h, J = qubo_to_ising(qubo_dict)
+        
+        self._energy_offset = classical_offset + ising_offset
+        
+        return ising_to_pauli_strings(h, J, num_q)
+    
     # Classical cost and decode
-    # ------------------------------------------------------------------
 
     def cost(self, tour: list) -> int:
         """
@@ -188,9 +247,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         """
         return (self.cost(tour) / optimal_cost - 1) * 100
 
-    # ------------------------------------------------------------------
     # Exact solver
-    # ------------------------------------------------------------------
 
     def solve_exactly(self) -> dict:
         """
@@ -314,9 +371,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
         
         return " -> ".join(str(city) for city in decoded)
 
-    # ------------------------------------------------------------------
     # Instance generation and loading
-    # ------------------------------------------------------------------
 
     @classmethod
     def generate_instance(
@@ -480,9 +535,7 @@ class TSPProblem(QuantumOptimizationProblem, FVQEMixin, ILPMixin):
                     pass
         return instances
 
-    # ------------------------------------------------------------------
     # Visualisation
-    # ------------------------------------------------------------------
 
     def draw_instance(self, filepath: str = "./img/tsp_instance.png"):
         """Draws the TSP graph."""

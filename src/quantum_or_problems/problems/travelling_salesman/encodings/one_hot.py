@@ -28,21 +28,29 @@ class OneHotEncoding(TSPEncoding):
 
     def decode(self, bitstring: str, n_cities: int) -> list:
         """
-        Converts a bitstring to a permutation via one hot encoding.
-
-        Args:
-            bitstring: binary string (MSB first).
-            n_cities:  number of cities.
-
-        Returns:
-            List of city indices (0-indexed tour).
+        Converts a bitstring to a permutation via one-hot encoding.
+        Strictly validates TSP constraints. Raises ValueError if invalid.
         """
+        expected_len = n_cities ** 2
+        if len(bitstring) != expected_len:
+            raise ValueError(f"Invalid bitstring size: {bitstring}")
+
         tour = []
-        for indice in range(n_cities):
-            for city in range(n_cities):
-                if bitstring[city] == "1":
-                    tour.append(city)
-                    break
+        
+        for t in range(n_cities):
+            cities_at_t = [
+                city for city in range(n_cities) 
+                if bitstring[city * n_cities + t] == "1"
+            ]
+            
+            if len(cities_at_t) != 1:
+                raise ValueError(f"Multiple cities at time {t}: {bitstring}")
+            
+            tour.append(cities_at_t[0])
+            
+        if len(set(tour)) != n_cities:
+            raise ValueError(f"Invalid tour length: {bitstring}")
+            
         return tour
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
