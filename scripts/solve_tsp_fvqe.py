@@ -82,9 +82,8 @@ def main():
 
     # Runner
 
-    #runner = MatchaRunner()
-    runner = NumpyFastRunner()
-    #runner = AerRunner()
+    #runner = NumpyFastRunner()
+    runner = AerRunner()
     #runner = MyQlmRunner()
     #runner = PennyLaneRunner()
 

@@ -16,7 +16,7 @@ from datetime import datetime
 from scipy.optimize import minimize
 
 from quantum_or_lib.algorithms import QAOA
-from quantum_or_lib.runners import AerRunner, NumpyFastRunner, MyQlmRunner, PennyLaneRunner
+from quantum_or_lib.runners import AerRunner, NumpyFastRunner, MyQlmRunner, PennyLaneRunner, MatchaRunner
 from quantum_or_lib.core.output import OutputLevel
 
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
@@ -92,10 +92,17 @@ def main():
     )
 
     # Results
-    tour = problem.decode(result.best_bitstring)
-    cost = problem.cost(tour)
-    gap = problem.tour_gap(tour, exact["cost"])
+    try:
+        tour = problem.decode(result.best_bitstring)
+        cost = problem.cost(tour)
+        gap = problem.tour_gap(tour, exact["cost"])
 
+    except:
+        print("Error while trying to decode the result")
+        tour = [-1] * problem.n_cities
+        cost = float('inf')
+        gap = float('inf')
+        
     print("\n=== COMPARISON ===")
     print(f"{'':20s}  {'Exact':>10}  {'QAOA':>10}")
     print(f"{'─' * 44}")

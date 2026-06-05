@@ -26,14 +26,14 @@ from quantum_or_problems.problems.travelling_salesman.encodings import (
     OneHotEncoding,
     LehmerEncoding,
     GrayTrotterEncoding,
-    LorenzoEncoding,
+    GroupEncoding
 )
 
 
 ALL_ENCODINGS = {
-    "lehmer": LehmerEncoding(),
-    "gray_trotter": GrayTrotterEncoding(),
-    #"lorenzo": LorenzoEncoding(),
+    "lehmer": LehmerEncoding,
+    "gray_trotter": GrayTrotterEncoding,
+    "group": GroupEncoding,
 }
 
 
@@ -168,19 +168,3 @@ def main():
 if __name__ == "__main__":
     main()
     
-
-                
-            #     AlgorithmConfig(
-            #     cls=FVQE,
-            #     name="FVQE-lorenzo",
-            #     problem_wrapper=lambda p: TSPProblem(
-            #         distance_matrix=p.distance_matrix,
-            #         encoding=LorenzoEncoding(),
-            #     ),
-            #     init_kwargs=dict(ansatz=LorenzoEncoding().ansatz),
-            #     run_kwargs=dict(
-            #         p=1,
-            #         num_iterations=args.iters,
-            #         num_shots=args.shots,
-            #     ),
-            # ),
