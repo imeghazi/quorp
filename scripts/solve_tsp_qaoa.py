@@ -45,8 +45,8 @@ def main():
     os.makedirs("./img", exist_ok=True)
 
     # Runner
-    runner = AerRunner()
-    #runner = NumpyFastRunner()
+    #runner = AerRunner()
+    runner = NumpyFastRunner()
     #runner = MyQlmRunner()
     #runner = PennyLaneRunner()
 
