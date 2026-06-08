@@ -14,8 +14,9 @@ Usage:
 
 import os
 import argparse
+from scipy.optimize import minimize
 
-from quantum_or_lib.algorithms import FVQE
+from quantum_or_lib.algorithms import FVQE, QAOA
 from quantum_or_lib.runners import NumpyFastRunner
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.benchmarking import Benchmark, AlgorithmConfig, MetricsConfig
@@ -80,9 +81,7 @@ def parse_args():
     return parser.parse_args()
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
+# Main ----------------------------------------------------------------------
 
 
 def main():
@@ -108,20 +107,6 @@ def main():
         algorithms=[
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-lehmer",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=LehmerEncoding(),
-                ),
-                init_kwargs=dict(ansatz=LehmerEncoding().ansatz),
-                run_kwargs=dict(
-                    p=1,
-                    num_iterations=args.iters,
-                    num_shots=args.shots,
-                ),
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
                 name="FVQE-gray_trotter",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
@@ -134,7 +119,23 @@ def main():
                     num_shots=args.shots,
                 ),
             ),
-
+            AlgorithmConfig(
+                cls=QAOA,
+                name="QAOA-OneHot",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=OneHotEncoding(),
+                ),
+                init_kwargs=dict( optimizer=lambda f, x0, maxiter=None: minimize(
+                    f, x0, method="COBYLA",
+                    options={"maxiter": maxiter} if maxiter else {}
+                ),),
+                run_kwargs=dict(
+                    p=1,
+                    num_iterations=args.iters,
+                    num_shots=args.shots,
+                ),
+            ),
         ],
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],
@@ -144,7 +145,7 @@ def main():
             energy_history=True,
             best_cost_history=True,
             n_circuit_executions=True,
-            optimal_cost=True,  # stored from solve_exactly
+            optimal_cost=True, 
             counts=True,
             optimal_params=True,
         ),
@@ -168,3 +169,5 @@ def main():
 if __name__ == "__main__":
     main()
     
+
+

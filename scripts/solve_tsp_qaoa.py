@@ -87,7 +87,7 @@ def main():
         p=args.p,
         num_shots=args.shots,
         state_prep=problem.uniform_superposition,
-        maxiter=args.iters,
+        num_iterations=args.iters,
         output_level=level,
     )
 

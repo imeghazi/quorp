@@ -13,7 +13,6 @@ import os
 import numpy as np
 import networkx as nx
 from typing import Optional
-from pyqubo import Array, Constraint
 
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
@@ -129,6 +128,10 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Returns:
             List of (coefficient, pauli_string) tuples.
         """
+        try:
+            from pyqubo import Array, Constraint
+        except:
+            raise ImportError("pyqubo is missing. Try installing it with pip install .[qubo]")
         n = self.n_cities
         num_q = n ** 2
         
