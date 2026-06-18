@@ -83,7 +83,7 @@ def main():
     # Runner
 
     runner = NumpyFastRunner()
-    #runner = AerRunner()
+    #runner = AerRunner(method="matrix_product_state")
     #runner = MyQlmRunner()
     #runner = PennyLaneRunner()
 

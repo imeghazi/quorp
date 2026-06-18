@@ -64,13 +64,6 @@ def parse_args():
         "--shots", type=int, default=100, help="Measurement shots (default: 1000)."
     )
     parser.add_argument(
-        "--encodings",
-        nargs="+",
-        default=list(ALL_ENCODINGS.keys()),
-        choices=list(ALL_ENCODINGS.keys()),
-        help="Encodings to benchmark (default: all).",
-    )
-    parser.add_argument(
         "--output", default="compact", choices=["compact", "verbose", "debug"]
     )
     parser.add_argument(
@@ -94,7 +87,6 @@ def main():
 
     print("\n[TSP Benchmark]")
     print(f"Cities    : {args.size}")
-    print(f"Encodings : {args.encodings}")
     print(f"Iters/run : {args.iters}")
     print(f"Shots/run : {args.shots}")
 
@@ -113,6 +105,20 @@ def main():
                     encoding=GrayTrotterEncoding(),
                 ),
                 init_kwargs=dict(ansatz=GrayTrotterEncoding().ansatz),
+                run_kwargs=dict(
+                    p=1,
+                    num_iterations=args.iters,
+                    num_shots=args.shots,
+                ),
+            ),
+            AlgorithmConfig(
+                cls=FVQE,
+                name="FVQE-lehmer",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=LehmerEncoding(),
+                ),
+                init_kwargs=dict(ansatz=LehmerEncoding().ansatz),
                 run_kwargs=dict(
                     p=1,
                     num_iterations=args.iters,
