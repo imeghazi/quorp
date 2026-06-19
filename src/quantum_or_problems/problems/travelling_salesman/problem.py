@@ -67,6 +67,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         self.n_cities = n
         self.encoding = encoding or OneHotEncoding()
 
+    #####################################################################################
     # QuantumOptimizationProblem interface
 
     @property
@@ -78,22 +79,23 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         return self.num_qubits  # all qubits are decision qubits for FVQE
 
     def get_ancillas(self) -> list:
-        return [] 
+        return []
 
     def get_state_preparation(self) -> QCircuit:
         """No state preparation."""
         n = self.num_qubits
-        qc = QCircuit(n, num_clbits=n, name="StatePrepTSP")
+        qc = QCircuit(num_qubits=n, num_clbits=n, name="StatePrepTSP")
         return qc
 
     def uniform_superposition(self) -> QCircuit:
-        """ Useful for QAOA """
+        """Useful for QAOA"""
         n = self.num_qubits
         qc = QCircuit(n, num_clbits=n, name="StatePrep-QAOA-TSP")
         for q in range(n):
             qc.h(q)
         return qc
 
+    #####################################################################################
     # FVQEMixin interface
 
     def get_hamiltonian(self) -> list:
@@ -111,9 +113,18 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
     def get_ansatz_parameters(self) -> dict:
         return {"initial_params": self.encoding.initial_params(self.n_cities, p=1)}
-        
+
+    def get_ansatz(
+        self,
+    ):
+        return self.encoding.ansatz
+
+    def get_initial_params(self, p):
+        return self.encoding.initial_params(self.n_cities, p)
+
+    #####################################################################################
     # QAOAMixin interface
-    
+
     def get_cost_hamiltonian(self) -> list:
         """
         TSP cost Hamiltonian for QAOA using one-hot encoding.
@@ -131,11 +142,13 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         try:
             from pyqubo import Array, Constraint
         except:
-            raise ImportError("pyqubo is missing. Try installing it with pip install .[qubo]")
+            raise ImportError(
+                "pyqubo is missing. Try installing it with pip install .[qubo]"
+            )
         n = self.n_cities
-        num_q = n ** 2
-        
-        x = Array.create('x', shape=(n, n), vartype='BINARY')
+        num_q = n**2
+
+        x = Array.create("x", shape=(n, n), vartype="BINARY")
         cost = 0.0
         for i in range(n):
             for j in range(n):
@@ -144,19 +157,25 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
                     for t in range(n):
                         cost += d * x[i, t] * x[j, (t + 1) % n]
 
-        time_constraints = sum(Constraint((sum(x[i, t] for i in range(n)) - 1)**2, label=f"t_{t}") for t in range(n))
-        city_constraints = sum(Constraint((sum(x[i, t] for t in range(n)) - 1)**2, label=f"c_{i}") for i in range(n))
+        time_constraints = sum(
+            Constraint((sum(x[i, t] for i in range(n)) - 1) ** 2, label=f"t_{t}")
+            for t in range(n)
+        )
+        city_constraints = sum(
+            Constraint((sum(x[i, t] for t in range(n)) - 1) ** 2, label=f"c_{i}")
+            for i in range(n)
+        )
 
         A_penalty = float(np.max(self.distance_matrix) * n)
         H_qubo = cost + A_penalty * (time_constraints + city_constraints)
-        
+
         model = H_qubo.compile()
-        
+
         A_penalty = float(np.max(self.distance_matrix) * n)
         raw_qubo, classical_offset = model.to_qubo(feed_dict={"A": A_penalty})
-        
+
         index_map = {f"x[{i}][{t}]": i * n + t for i in range(n) for t in range(n)}
-        
+
         qubo_dict = {}
         for (u, v), coeff in raw_qubo.items():
             mapped_u = index_map[u]
@@ -165,11 +184,12 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             qubo_dict[key] = qubo_dict.get(key, 0.0) + coeff
 
         ising_offset, h, J = qubo_to_ising(qubo_dict)
-        
+
         self._energy_offset = classical_offset + ising_offset
-        
+
         return ising_to_pauli_strings(h, J, num_q)
-    
+
+    #####################################################################################
     # Classical cost and decode
 
     def cost(self, tour: list) -> int:
@@ -283,61 +303,69 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
         print(f"Optimal tour : {list(tour)}")
         print(f"Optimal cost : {int(cost)}  ({elapsed:.3f}s)")
-    
+
         return {
             "tour": list(tour),
             "cost": int(cost),
             "solve_time": elapsed,
             "is_optimal": True,
         }
-        
+
     def get_ilp_model(self):
         """
-        Builds and returns the ILP model for the TSP problem 
+        Builds and returns the ILP model for the TSP problem
         using the Miller-Tucker-Zemlin (MTZ) formulation.
         """
         import pulp
+
         n = len(self.distance_matrix)
         nodes = list(range(n))
-        
+
         prob = pulp.LpProblem("TSP_Model", pulp.LpMinimize)
-        
+
         x = pulp.LpVariable.dicts("x", (nodes, nodes), cat=pulp.LpBinary)
-        u = pulp.LpVariable.dicts("u", nodes, lowBound=1, upBound=n-1, cat=pulp.LpInteger)
-        
-        prob += pulp.lpSum(
-            self.distance_matrix[i][j] * x[i][j] 
-            for i in nodes for j in nodes if i != j
-        ), "Total_Distance"
-        
+        u = pulp.LpVariable.dicts(
+            "u", nodes, lowBound=1, upBound=n - 1, cat=pulp.LpInteger
+        )
+
+        prob += (
+            pulp.lpSum(
+                self.distance_matrix[i][j] * x[i][j]
+                for i in nodes
+                for j in nodes
+                if i != j
+            ),
+            "Total_Distance",
+        )
+
         for i in nodes:
-            prob += x[i][i] == 0 
-            
+            prob += x[i][i] == 0
+
             prob += pulp.lpSum(x[i][j] for j in nodes if i != j) == 1, f"Out_{i}"
-            
+
             prob += pulp.lpSum(x[j][i] for j in nodes if i != j) == 1, f"In_{i}"
-            
+
         for i in range(1, n):
             for j in range(1, n):
                 if i != j:
                     prob += u[i] - u[j] + n * x[i][j] <= n - 1, f"MTZ_{i}_{j}"
-                    
+
         return prob
-    
+
     def solve_ilp(self, **kwargs) -> dict:
         """
-        Solves the ILP and remaps the generic output to exactly match 
+        Solves the ILP and remaps the generic output to exactly match
         the format of solve_exactly() for seamless downstream use.
         """
         raw_result = super().solve_ilp(**kwargs)
-        
+
         return {
             "tour": raw_result["decoded"],
             "cost": int(raw_result.get("objective", raw_result.get("cost", 0))),
             "solve_time": raw_result.get("time", raw_result.get("solve_time", 0.0)),
             "is_optimal": raw_result["is_opt"],
         }
-        
+
     def decode_ilp_solution(self, variables: dict) -> list:
         """
         Converts PuLP binary variables back into a sequenced tour list.
@@ -345,24 +373,24 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         """
         n = self.n_cities
         edges = []
-        
+
         for i in range(n):
             for j in range(n):
                 if i != j:
                     var_name = f"x_{i}_{j}"
                     if variables.get(var_name, 0.0) > 0.5:
                         edges.append((i, j))
-                        
+
         if not edges:
             return []
-            
+
         tour = [0]
         current_node = 0
         for _ in range(n - 1):
             next_node = next(v for u, v in edges if u == current_node)
             tour.append(next_node)
             current_node = next_node
-            
+
         return tour
 
     def format_solution(self, decoded: list) -> str:
@@ -371,7 +399,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         """
         if not decoded:
             return "No valid tour found."
-        
+
         return " -> ".join(str(city) for city in decoded)
 
     # Instance generation and loading
@@ -488,9 +516,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             for j in range(n):
                 distance[i][j] = problem.wfunc(i + 1, j + 1)
         name = problem.name or os.path.basename(filepath)
-        return cls(
-            distance_matrix=distance, encoding=encoding, name=name
-        )
+        return cls(distance_matrix=distance, encoding=encoding, name=name)
 
     @classmethod
     def _from_json(cls, filepath, encoding):
@@ -500,9 +526,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             data = json.load(f)
         distance = np.array(data["distance_matrix"])
         name = data.get("name", "TSP")
-        return cls(
-            distance_matrix=distance, encoding=encoding, name=name
-        )
+        return cls(distance_matrix=distance, encoding=encoding, name=name)
 
     @classmethod
     def from_directory(
@@ -530,9 +554,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             if os.path.isfile(filepath):
                 try:
                     instances.append(
-                        cls.from_file(
-                            filepath, format=format, encoding=encoding
-                        )
+                        cls.from_file(filepath, format=format, encoding=encoding)
                     )
                 except Exception:
                     pass

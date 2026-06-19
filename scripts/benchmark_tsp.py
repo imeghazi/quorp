@@ -14,10 +14,9 @@ Usage:
 
 import os
 import argparse
-from scipy.optimize import minimize
 
-from quantum_or_lib.algorithms import FVQE, QAOA
-from quantum_or_lib.runners import NumpyFastRunner
+from quantum_or_lib.algorithms import FVQE
+from quantum_or_lib.runners import NumpyFastRunner, AerRunner, PennyLaneRunner
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.benchmarking import Benchmark, AlgorithmConfig, MetricsConfig
 from quantum_or_lib.stats import BenchmarkStats
@@ -27,7 +26,7 @@ from quantum_or_problems.problems.travelling_salesman.encodings import (
     OneHotEncoding,
     LehmerEncoding,
     GrayTrotterEncoding,
-    GroupEncoding
+    GroupEncoding,
 )
 
 
@@ -104,43 +103,40 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
                 ),
-                init_kwargs=dict(ansatz=GrayTrotterEncoding().ansatz),
                 run_kwargs=dict(
                     p=1,
                     num_iterations=args.iters,
                     num_shots=args.shots,
                 ),
+                runner=AerRunner(),
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-lehmer",
+                name="FVQE-gray_trotter",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=LehmerEncoding(),
+                    encoding=GrayTrotterEncoding(),
                 ),
-                init_kwargs=dict(ansatz=LehmerEncoding().ansatz),
                 run_kwargs=dict(
                     p=1,
                     num_iterations=args.iters,
                     num_shots=args.shots,
                 ),
+                runner=NumpyFastRunner(),
             ),
             AlgorithmConfig(
-                cls=QAOA,
-                name="QAOA-OneHot",
+                cls=FVQE,
+                name="FVQE-gray_trotter",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=OneHotEncoding(),
+                    encoding=GrayTrotterEncoding(),
                 ),
-                init_kwargs=dict( optimizer=lambda f, x0, maxiter=None: minimize(
-                    f, x0, method="COBYLA",
-                    options={"maxiter": maxiter} if maxiter else {}
-                ),),
                 run_kwargs=dict(
                     p=1,
                     num_iterations=args.iters,
                     num_shots=args.shots,
                 ),
+                runner=PennyLaneRunner(),
             ),
         ],
         runner=runner,
@@ -151,7 +147,7 @@ def main():
             energy_history=True,
             best_cost_history=True,
             n_circuit_executions=True,
-            optimal_cost=True, 
+            optimal_cost=True,
             counts=True,
             optimal_params=True,
         ),
@@ -174,6 +170,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
-
-

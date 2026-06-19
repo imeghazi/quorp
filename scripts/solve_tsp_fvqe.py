@@ -17,7 +17,13 @@ import argparse
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import MatchaRunner, AerRunner, NumpyFastRunner, MyQlmRunner, PennyLaneRunner
+from quantum_or_lib.runners import (
+    MatchaRunner,
+    AerRunner,
+    NumpyFastRunner,
+    MyQlmRunner,
+    PennyLaneRunner,
+)
 from quantum_or_lib.core.output import OutputLevel
 
 
@@ -83,12 +89,11 @@ def main():
     # Runner
 
     runner = NumpyFastRunner()
-    #runner = AerRunner(method="matrix_product_state")
-    #runner = MyQlmRunner()
-    #runner = PennyLaneRunner()
+    # runner = AerRunner(method="matrix_product_state")
+    # runner = MyQlmRunner()
+    # runner = PennyLaneRunner()
 
     print(f"Backend: {runner.__class__.__name__}")
-
 
     # Problem
     if args.file:
@@ -108,20 +113,18 @@ def main():
     print(f"Distance matrix:\n{problem.distance_matrix}")
 
     # Exact solution
-   
+
     exact = problem.solve_ilp(output_level=level)
 
     algorithm = FVQE(
         problem=problem,
         runner=runner,
-        ansatz=encoding.ansatz,
     )
 
     result = algorithm.run(
         p=1,
         num_iterations=args.iters,
         num_shots=args.shots,
-        initial_params=encoding.initial_params(problem.n_cities, p=1),
         output_level=level,
     )
 
@@ -135,7 +138,9 @@ def main():
     print(f"{'─' * 44}")
     print(f"{'Cost':20s}  {exact['cost']:>10}  {cost:>10}")
     print(f"{'Gap (%)':20s}  {'0.00':>10}  {gap:>10.2f}")
-    print(f"{'Optimal reached':20s}  {str(exact['is_optimal']):>10}  {str(cost == exact['cost']):>10}")
+    print(
+        f"{'Optimal reached':20s}  {str(exact['is_optimal']):>10}  {str(cost == exact['cost']):>10}"
+    )
 
     print(f"\nFVQE tour : {problem.format_solution(tour)}")
 
@@ -160,7 +165,7 @@ def main():
                 "gap_to_opt": gap,
             },
         )
-        
+
     reponse = input("\n> Draw best solution found ? (y/n) : ").strip().lower()
     if reponse in ["y", "yes", "o", "oui"]:
         problem.draw_solution(

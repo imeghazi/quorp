@@ -66,7 +66,7 @@ class GrayTrotterEncoding(TSPEncoding):
         for i in range(n_cities, 0, -1):
             q = rank // i
             pos[i - 1]["pos"] = rank - (q * i)  # Equivalent to rank % i
-            pos[i - 1]["sens"] = (q % 2 == 0)
+            pos[i - 1]["sens"] = q % 2 == 0
             rank = q
 
         # Construct the permutation
@@ -88,7 +88,7 @@ class GrayTrotterEncoding(TSPEncoding):
                 else:
                     real_pos += sens
                     j += 1
-                    
+
             permu[real_pos] = i
 
         return permu.tolist()
