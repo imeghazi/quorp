@@ -98,7 +98,7 @@ def main():
         algorithms=[
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter",
+                name="FVQE-gray_trotter-aer",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
@@ -112,7 +112,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter",
+                name="FVQE-gray_trotter-numpy",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
@@ -126,7 +126,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter",
+                name="FVQE-gray_trotter-pennylane",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
