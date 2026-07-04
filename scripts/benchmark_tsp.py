@@ -14,9 +14,11 @@ Usage:
 
 import os
 import argparse
+from scipy.optimize import minimize
 
-from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.runners import NumpyFastRunner, AerRunner, PennyLaneRunner
+
+from quantum_or_lib.algorithms import FVQE, QAOA
+from quantum_or_lib.runners import NumpyFastRunner, AerRunner
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.benchmarking import Benchmark, AlgorithmConfig, MetricsConfig
 from quantum_or_lib.stats import BenchmarkStats
@@ -82,7 +84,11 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
+    # runner = AerRunner(method="matrix_product_state")
     runner = NumpyFastRunner()
+
+    p_qaoa = 1
+    p_fvqe = 1
 
     print("\n[TSP Benchmark]")
     print(f"Cities    : {args.size}")
@@ -93,51 +99,68 @@ def main():
         problem_factory=lambda seed: TSPProblem.generate_instance(
             n_cities=args.size,
             seed=seed,
-            encoding=OneHotEncoding(),  # default, overridden per algo
+            encoding=OneHotEncoding(),
         ),
         algorithms=[
             AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-gray_trotter-aer",
+                cls=QAOA,
+                name="QAOA",
                 problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GrayTrotterEncoding(),
+                    distance_matrix=p.distance_matrix, encoding=OneHotEncoding()
+                ),
+                init_kwargs=dict(
+                    optimizer=lambda f, x0, maxiter=None: minimize(
+                        f,
+                        x0,
+                        method="COBYLA",
+                        options={"maxiter": maxiter} if maxiter else {},
+                    )
                 ),
                 run_kwargs=dict(
-                    p=1,
-                    num_iterations=args.iters,
+                    p=p_qaoa,
                     num_shots=args.shots,
+                    num_iterations=args.iters,
                 ),
-                runner=AerRunner(),
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter-numpy",
+                name="FVQE-lehmer",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=GrayTrotterEncoding(),
+                    encoding=LehmerEncoding(),
                 ),
                 run_kwargs=dict(
-                    p=1,
+                    p=p_fvqe,
                     num_iterations=args.iters,
                     num_shots=args.shots,
                 ),
-                runner=NumpyFastRunner(),
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter-pennylane",
+                name="FVQE-gray_trotter",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
                 ),
                 run_kwargs=dict(
-                    p=1,
+                    p=p_fvqe,
                     num_iterations=args.iters,
                     num_shots=args.shots,
                 ),
-                runner=PennyLaneRunner(),
             ),
+            # AlgorithmConfig(
+            #     cls=FVQE,
+            #     name="FVQE-group",
+            #     problem_wrapper=lambda p: TSPProblem(
+            #         distance_matrix=p.distance_matrix,
+            #         encoding=GroupEncoding(),
+            #     ),
+            #     run_kwargs=dict(
+            #         p=p_fvqe,
+            #         num_iterations=args.iters,
+            #         num_shots=args.shots,
+            #     ),
+            # ),
         ],
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],

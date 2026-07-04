@@ -81,20 +81,6 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
     def get_ancillas(self) -> list:
         return []
 
-    def get_state_preparation(self) -> QCircuit:
-        """No state preparation."""
-        n = self.num_qubits
-        qc = QCircuit(num_qubits=n, num_clbits=n, name="StatePrepTSP")
-        return qc
-
-    def uniform_superposition(self) -> QCircuit:
-        """Useful for QAOA"""
-        n = self.num_qubits
-        qc = QCircuit(n, num_clbits=n, name="StatePrep-QAOA-TSP")
-        for q in range(n):
-            qc.h(q)
-        return qc
-
     #####################################################################################
     # FVQEMixin interface
 
@@ -228,10 +214,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         """
         Checks whether a bitstring encodes a valid solution of the problem below threshold.
         """
-        try:
-            route = self.decode(bitstring)
-        except (ValueError, TypeError):
-            return False
+        route = self.decode(bitstring)
 
         if route is None:
             return False
@@ -242,9 +225,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         if threshold is not None:
             cost = 0.0
 
-            for i in range(self.num_cities):
+            for i in range(self.n_cities):
                 city_a = route[i]
-                city_b = route[(i + 1) % self.num_cities]
+                city_b = route[(i + 1) % self.n_cities]
 
                 cost += self.distance_matrix[city_a][city_b]
 

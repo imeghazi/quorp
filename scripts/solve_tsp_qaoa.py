@@ -106,7 +106,6 @@ def main():
     result = algorithm.run(
         p=args.p,
         num_shots=args.shots,
-        state_prep=problem.uniform_superposition,
         num_iterations=args.iters,
         output_level=level,
     )
