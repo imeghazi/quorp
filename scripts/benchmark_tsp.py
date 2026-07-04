@@ -84,8 +84,8 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
-    # runner = AerRunner(method="matrix_product_state")
-    runner = NumpyFastRunner()
+    runner = AerRunner(method="matrix_product_state")
+    # runner = NumpyFastRunner()
 
     p_qaoa = 1
     p_fvqe = 1
@@ -148,19 +148,19 @@ def main():
                     num_shots=args.shots,
                 ),
             ),
-            # AlgorithmConfig(
-            #     cls=FVQE,
-            #     name="FVQE-group",
-            #     problem_wrapper=lambda p: TSPProblem(
-            #         distance_matrix=p.distance_matrix,
-            #         encoding=GroupEncoding(),
-            #     ),
-            #     run_kwargs=dict(
-            #         p=p_fvqe,
-            #         num_iterations=args.iters,
-            #         num_shots=args.shots,
-            #     ),
-            # ),
+            AlgorithmConfig(
+                cls=FVQE,
+                name="FVQE-group",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=GroupEncoding(),
+                ),
+                run_kwargs=dict(
+                    p=p_fvqe,
+                    num_iterations=args.iters,
+                    num_shots=args.shots,
+                ),
+            ),
         ],
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],
