@@ -67,6 +67,12 @@ def parse_args():
     parser.add_argument(
         "--seed", type=int, default=None, help="Random seed for instance generation."
     )
+    parser.add_argument(
+        "--max-threads", type=int, default=0, help="Maximum number of threads."
+    )
+    parser.add_argument(
+        "--max-memory", type=int, default=0, help="Maximum size of memory usage."
+    )
 
     parser.add_argument(
         "--output", default="compact", choices=["compact", "verbose", "debug"]
@@ -87,12 +93,14 @@ def main():
 
     # Runner
 
-    runner = NumpyFastRunner()
-    # runner = AerRunner(method="matrix_product_state")
+    # runner = NumpyFastRunner()
+    runner = AerRunner(
+        method="matrix_product_state",
+        max_parallel_threads=args.max_threads,
+        max_memory_mb=args.max_memory,
+    )
     # runner = MyQlmRunner()
     # runner = PennyLaneRunner()
-
-    print(f"Backend: {runner.__class__.__name__}")
 
     # Problem
     if args.file:

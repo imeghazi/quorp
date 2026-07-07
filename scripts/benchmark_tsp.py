@@ -65,6 +65,12 @@ def parse_args():
         "--shots", type=int, default=100, help="Measurement shots (default: 1000)."
     )
     parser.add_argument(
+        "--max-threads", type=int, default=0, help="Maximum number of threads."
+    )
+    parser.add_argument(
+        "--max-memory", type=int, default=0, help="Maximum size of memory usage."
+    )
+    parser.add_argument(
         "--output", default="compact", choices=["compact", "verbose", "debug"]
     )
     parser.add_argument(
@@ -84,10 +90,14 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
-    runner = AerRunner(method="matrix_product_state")
+    runner = AerRunner(
+        method="matrix_product_state",
+        max_parallel_threads=args.max_threads,
+        max_memory_mb=args.max_memory,
+    )
     # runner = NumpyFastRunner()
 
-    p_qaoa = 1
+    # p_qaoa = 1
     p_fvqe = 1
 
     print("\n[TSP Benchmark]")
@@ -102,26 +112,26 @@ def main():
             encoding=OneHotEncoding(),
         ),
         algorithms=[
-            AlgorithmConfig(
-                cls=QAOA,
-                name="QAOA",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix, encoding=OneHotEncoding()
-                ),
-                init_kwargs=dict(
-                    optimizer=lambda f, x0, maxiter=None: minimize(
-                        f,
-                        x0,
-                        method="COBYLA",
-                        options={"maxiter": maxiter} if maxiter else {},
-                    )
-                ),
-                run_kwargs=dict(
-                    p=p_qaoa,
-                    num_shots=args.shots,
-                    num_iterations=args.iters,
-                ),
-            ),
+            # AlgorithmConfig(
+            #     cls=QAOA,
+            #     name="QAOA",
+            #     problem_wrapper=lambda p: TSPProblem(
+            #         distance_matrix=p.distance_matrix, encoding=OneHotEncoding()
+            #     ),
+            #     init_kwargs=dict(
+            #         optimizer=lambda f, x0, maxiter=None: minimize(
+            #             f,
+            #             x0,
+            #             method="COBYLA",
+            #             options={"maxiter": maxiter} if maxiter else {},
+            #         )
+            #     ),
+            #     run_kwargs=dict(
+            #         p=p_qaoa,
+            #         num_shots=args.shots,
+            #         num_iterations=args.iters,
+            #     ),
+            # ),
             AlgorithmConfig(
                 cls=FVQE,
                 name="FVQE-lehmer",
