@@ -24,6 +24,7 @@ from quantum_or_lib.runners import (
     MatchaRunner,
 )
 from quantum_or_lib.core.output import OutputLevel
+from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
 
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 from quantum_or_problems.problems.travelling_salesman.encodings import OneHotEncoding
@@ -93,15 +94,12 @@ def main():
     exact = problem.solve_ilp(output_level=level)
 
     # QAOA
-    algorithm = QAOA(
-        problem=problem,
-        runner=runner,
-    )
+    algorithm = QAOA(problem=problem, runner=runner)
 
     result = algorithm.run(
         p=args.p,
         num_shots=args.shots,
-        maxiter=args.iters,
+        max_eval=args.iters,
         output_level=level,
     )
 

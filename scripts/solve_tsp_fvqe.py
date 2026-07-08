@@ -26,6 +26,11 @@ from quantum_or_lib.runners import (
 )
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
+from quantum_or_lib.algorithms.optimizers.scipy_optimizer import ScipyOptimizer
+from quantum_or_lib.algorithms.optimizers.gradient_descent import GradientDescent
+from quantum_or_lib.algorithms.optimizers.gradients.finite_difference import (
+    FiniteDifference,
+)
 
 
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
@@ -126,13 +131,12 @@ def main():
     exact = problem.solve_ilp(output_level=level)
 
     algorithm = FVQE(
-        problem=problem,
-        runner=runner,
+        problem=problem, runner=runner, optimizer=ScipyOptimizer(method="COBYLA")
     )
 
     result = algorithm.run(
         p=1,
-        maxiter=args.iters,
+        max_eval=args.iters,
         num_shots=args.shots,
         output_level=level,
     )

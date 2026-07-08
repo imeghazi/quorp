@@ -112,26 +112,6 @@ def main():
             encoding=OneHotEncoding(),
         ),
         algorithms=[
-            # AlgorithmConfig(
-            #     cls=QAOA,
-            #     name="QAOA",
-            #     problem_wrapper=lambda p: TSPProblem(
-            #         distance_matrix=p.distance_matrix, encoding=OneHotEncoding()
-            #     ),
-            #     init_kwargs=dict(
-            #         optimizer=lambda f, x0, maxiter=None: minimize(
-            #             f,
-            #             x0,
-            #             method="COBYLA",
-            #             options={"maxiter": maxiter} if maxiter else {},
-            #         )
-            #     ),
-            #     run_kwargs=dict(
-            #         p=p_qaoa,
-            #         num_shots=args.shots,
-            #         num_iterations=args.iters,
-            #     ),
-            # ),
             AlgorithmConfig(
                 cls=FVQE,
                 name="FVQE-lehmer",
@@ -141,7 +121,7 @@ def main():
                 ),
                 run_kwargs=dict(
                     p=p_fvqe,
-                    num_iterations=args.iters,
+                    max_eval=args.iters,
                     num_shots=args.shots,
                 ),
             ),
@@ -154,23 +134,23 @@ def main():
                 ),
                 run_kwargs=dict(
                     p=p_fvqe,
-                    num_iterations=args.iters,
+                    max_eval=args.iters,
                     num_shots=args.shots,
                 ),
             ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-group",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(),
-                ),
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    num_iterations=args.iters,
-                    num_shots=args.shots,
-                ),
-            ),
+            # AlgorithmConfig(
+            #     cls=FVQE,
+            #     name="FVQE-group",
+            #     problem_wrapper=lambda p: TSPProblem(
+            #         distance_matrix=p.distance_matrix,
+            #         encoding=GroupEncoding(),
+            #     ),
+            #     run_kwargs=dict(
+            #         p=p_fvqe,
+            #         max_eval=args.iters,
+            #         num_shots=args.shots,
+            #     ),
+            # ),
         ],
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],
