@@ -13,6 +13,7 @@ Usage:
 
 import os
 import argparse
+import numpy as np
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
@@ -24,6 +25,7 @@ from quantum_or_lib.runners import (
     PennyLaneRunner,
 )
 from quantum_or_lib.core.output import OutputLevel
+from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
 
 
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
@@ -130,7 +132,7 @@ def main():
 
     result = algorithm.run(
         p=1,
-        num_iterations=args.iters,
+        maxiter=args.iters,
         num_shots=args.shots,
         output_level=level,
     )

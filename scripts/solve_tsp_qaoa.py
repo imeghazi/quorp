@@ -71,8 +71,6 @@ def main():
     # runner = MyQlmRunner()
     # runner = PennyLaneRunner()
 
-    print(f"Backend: {runner.__class__.__name__}")
-
     # Problem
     encoding = OneHotEncoding()
     if args.file:
@@ -98,15 +96,12 @@ def main():
     algorithm = QAOA(
         problem=problem,
         runner=runner,
-        optimizer=lambda f, x0, maxiter=None: minimize(
-            f, x0, method="COBYLA", options={"maxiter": maxiter} if maxiter else {}
-        ),
     )
 
     result = algorithm.run(
         p=args.p,
         num_shots=args.shots,
-        num_iterations=args.iters,
+        maxiter=args.iters,
         output_level=level,
     )
 
