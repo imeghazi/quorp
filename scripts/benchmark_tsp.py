@@ -138,19 +138,19 @@ def main():
                     num_shots=args.shots,
                 ),
             ),
-            # AlgorithmConfig(
-            #     cls=FVQE,
-            #     name="FVQE-group",
-            #     problem_wrapper=lambda p: TSPProblem(
-            #         distance_matrix=p.distance_matrix,
-            #         encoding=GroupEncoding(),
-            #     ),
-            #     run_kwargs=dict(
-            #         p=p_fvqe,
-            #         max_eval=args.iters,
-            #         num_shots=args.shots,
-            #     ),
-            # ),
+            AlgorithmConfig(
+                cls=FVQE,
+                name="FVQE-group",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=GroupEncoding(),
+                ),
+                run_kwargs=dict(
+                    p=p_fvqe,
+                    max_eval=args.iters,
+                    num_shots=args.shots,
+                ),
+            ),
         ],
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],
