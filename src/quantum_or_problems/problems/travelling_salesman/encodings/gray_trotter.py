@@ -8,9 +8,11 @@ improving ansatz expressibility.
 """
 
 import math
+
 import numpy as np
-from ._base import TSPEncoding
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
+
+from ._base import TSPEncoding
 
 
 def _gray_to_int(gray_str: str) -> int:

@@ -12,25 +12,23 @@ Usage:
     python scripts/benchmark_tsp.py --size 4 --instances 5 --runs 3 --iters 30 --encodings lehmer gray_trotter
 """
 
-import os
 import argparse
-from scipy.optimize import minimize
+import os
 
-
-from quantum_or_lib.algorithms import FVQE, QAOA
-from quantum_or_lib.runners import NumpyFastRunner, AerRunner
+from quantum_or_lib.algorithms import FVQE
+from quantum_or_lib.benchmarking import AlgorithmConfig, Benchmark, MetricsConfig
 from quantum_or_lib.core.output import OutputLevel
-from quantum_or_lib.benchmarking import Benchmark, AlgorithmConfig, MetricsConfig
+from quantum_or_lib.runners import AerRunner
 from quantum_or_lib.stats import BenchmarkStats
 
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 from quantum_or_problems.problems.travelling_salesman.encodings import (
-    OneHotEncoding,
-    LehmerEncoding,
     GrayTrotterEncoding,
     GroupEncoding,
+    LehmerEncoding,
+    MillerEncoding,
+    OneHotEncoding,
 )
-
+from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
 ALL_ENCODINGS = {
     "lehmer": LehmerEncoding,
@@ -139,11 +137,11 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=LehmerEncoding(),
                 ),
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    num_iterations=args.iters,
-                    num_shots=args.shots,
-                ),
+                run_kwargs={
+                    "p": p_fvqe,
+                    "num_iterations": args.iters,
+                    "num_shots": args.shots,
+                },
             ),
             AlgorithmConfig(
                 cls=FVQE,
@@ -152,11 +150,11 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
                 ),
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    num_iterations=args.iters,
-                    num_shots=args.shots,
-                ),
+                run_kwargs={
+                    "p": p_fvqe,
+                    "num_iterations": args.iters,
+                    "num_shots": args.shots,
+                },
             ),
             AlgorithmConfig(
                 cls=FVQE,
@@ -165,11 +163,11 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GroupEncoding(),
                 ),
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    num_iterations=args.iters,
-                    num_shots=args.shots,
-                ),
+                run_kwargs={
+                    "p": p_fvqe,
+                    "num_iterations": args.iters,
+                    "num_shots": args.shots,
+                },
             ),
         ],
         runner=runner,

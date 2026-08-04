@@ -11,35 +11,32 @@ Usage:
     python scripts/solve_tsp.py --size 4 --encoding lehmer --iters 100 --remote --token YOUR_TOKEN
 """
 
-import os
 import argparse
+import os
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
+from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import (
-    MatchaRunner,
     AerRunner,
     NumpyFastRunner,
-    MyQlmRunner,
-    PennyLaneRunner,
 )
-from quantum_or_lib.core.output import OutputLevel
 
-
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 from quantum_or_problems.problems.travelling_salesman.encodings import (
-    OneHotEncoding,
-    LehmerEncoding,
     GrayTrotterEncoding,
     GroupEncoding,
+    LehmerEncoding,
+    MillerEncoding,
+    OneHotEncoding,
 )
-
+from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
 ENCODINGS = {
     "one_hot": OneHotEncoding,
     "lehmer": LehmerEncoding,
     "gray_trotter": GrayTrotterEncoding,
     "group": GroupEncoding,
+    "miller": MillerEncoding,
 }
 
 
@@ -93,12 +90,11 @@ def main():
 
     # Runner
 
-    # runner = NumpyFastRunner()
-    runner = AerRunner(
-        method="matrix_product_state",
-        max_parallel_threads=args.max_threads,
-        max_memory_mb=args.max_memory,
-    )
+    runner = NumpyFastRunner()
+    # runner = AerRunner(
+    #     max_parallel_threads=args.max_threads,
+    #     max_memory_mb=args.max_memory,
+    # )
     # runner = MyQlmRunner()
     # runner = PennyLaneRunner()
 
@@ -130,7 +126,7 @@ def main():
 
     result = algorithm.run(
         p=1,
-        num_iterations=args.iters,
+        max_eval=args.iters,
         num_shots=args.shots,
         output_level=level,
     )
