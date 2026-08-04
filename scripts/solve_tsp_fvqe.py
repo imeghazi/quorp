@@ -12,11 +12,7 @@ Usage:
 """
 
 import argparse
-<<<<<<< HEAD
 import os
-=======
-import numpy as np
->>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
@@ -25,16 +21,7 @@ from quantum_or_lib.runners import (
     AerRunner,
     NumpyFastRunner,
 )
-<<<<<<< HEAD
-=======
-from quantum_or_lib.core.output import OutputLevel
-from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
 from quantum_or_lib.algorithms.optimizers.scipy_optimizer import ScipyOptimizer
-from quantum_or_lib.algorithms.optimizers.gradient_descent import GradientDescent
-from quantum_or_lib.algorithms.optimizers.gradients.finite_difference import (
-    FiniteDifference,
-)
->>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
 
 from quantum_or_problems.problems.travelling_salesman.encodings import (
     GrayTrotterEncoding,
