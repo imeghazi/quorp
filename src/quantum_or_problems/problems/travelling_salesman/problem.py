@@ -18,7 +18,6 @@ from quantum_or_lib.core.problem import QuantumOptimizationProblem
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
 from quantum_or_lib.core.mixins.ilp import ILPMixin
 from quantum_or_lib.core.mixins.qaoa import QAOAMixin
-from quantum_or_lib.core.circuit import QCircuit
 from quantum_or_lib.converters.ising import ising_to_pauli_strings, qubo_to_ising
 
 from .encodings._base import TSPEncoding

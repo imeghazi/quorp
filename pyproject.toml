@@ -34,3 +34,9 @@ pennylane = ["quantum-or-lib[pennylane]"]
 matcha = ["quantum-or-lib[matcha]"]
 ilp = ["quantum-or-lib[ilp]"]
 ibm = ["quantum-or-lib[ibm]"]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.3.0",
+    "pyarrow>=25.0.0",
+]

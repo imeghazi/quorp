@@ -24,6 +24,7 @@ from quantum_or_lib.runners import (
     MatchaRunner,
 )
 from quantum_or_lib.core.output import OutputLevel
+from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
 
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 from quantum_or_problems.problems.travelling_salesman.encodings import OneHotEncoding
@@ -71,8 +72,6 @@ def main():
     # runner = MyQlmRunner()
     # runner = PennyLaneRunner()
 
-    print(f"Backend: {runner.__class__.__name__}")
-
     # Problem
     encoding = OneHotEncoding()
     if args.file:
@@ -95,18 +94,12 @@ def main():
     exact = problem.solve_ilp(output_level=level)
 
     # QAOA
-    algorithm = QAOA(
-        problem=problem,
-        runner=runner,
-        optimizer=lambda f, x0, maxiter=None: minimize(
-            f, x0, method="COBYLA", options={"maxiter": maxiter} if maxiter else {}
-        ),
-    )
+    algorithm = QAOA(problem=problem, runner=runner)
 
     result = algorithm.run(
         p=args.p,
         num_shots=args.shots,
-        num_iterations=args.iters,
+        max_eval=args.iters,
         output_level=level,
     )
 

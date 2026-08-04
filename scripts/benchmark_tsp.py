@@ -110,26 +110,6 @@ def main():
             encoding=OneHotEncoding(),
         ),
         algorithms=[
-            # AlgorithmConfig(
-            #     cls=QAOA,
-            #     name="QAOA",
-            #     problem_wrapper=lambda p: TSPProblem(
-            #         distance_matrix=p.distance_matrix, encoding=OneHotEncoding()
-            #     ),
-            #     init_kwargs=dict(
-            #         optimizer=lambda f, x0, maxiter=None: minimize(
-            #             f,
-            #             x0,
-            #             method="COBYLA",
-            #             options={"maxiter": maxiter} if maxiter else {},
-            #         )
-            #     ),
-            #     run_kwargs=dict(
-            #         p=p_qaoa,
-            #         num_shots=args.shots,
-            #         num_iterations=args.iters,
-            #     ),
-            # ),
             AlgorithmConfig(
                 cls=FVQE,
                 name="FVQE-lehmer",
@@ -137,11 +117,19 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=LehmerEncoding(),
                 ),
+<<<<<<< HEAD
                 run_kwargs={
                     "p": p_fvqe,
                     "num_iterations": args.iters,
                     "num_shots": args.shots,
                 },
+=======
+                run_kwargs=dict(
+                    p=p_fvqe,
+                    max_eval=args.iters,
+                    num_shots=args.shots,
+                ),
+>>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
             ),
             AlgorithmConfig(
                 cls=FVQE,
@@ -150,11 +138,19 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
                 ),
+<<<<<<< HEAD
                 run_kwargs={
                     "p": p_fvqe,
                     "num_iterations": args.iters,
                     "num_shots": args.shots,
                 },
+=======
+                run_kwargs=dict(
+                    p=p_fvqe,
+                    max_eval=args.iters,
+                    num_shots=args.shots,
+                ),
+>>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
             ),
             AlgorithmConfig(
                 cls=FVQE,
@@ -163,11 +159,19 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GroupEncoding(),
                 ),
+<<<<<<< HEAD
                 run_kwargs={
                     "p": p_fvqe,
                     "num_iterations": args.iters,
                     "num_shots": args.shots,
                 },
+=======
+                run_kwargs=dict(
+                    p=p_fvqe,
+                    max_eval=args.iters,
+                    num_shots=args.shots,
+                ),
+>>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
             ),
         ],
         runner=runner,

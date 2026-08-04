@@ -9,8 +9,7 @@ __pycache__/
 !/experiments/.gitkeep
 /instances/*
 !/instances/.gitkeep
-/notebooks/*
-!/notebooks/.gitkeep
+
 img/*
 !/img/.gitkeep
 .python-version
