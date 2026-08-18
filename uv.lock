@@ -3172,7 +3172,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git#34bce808a19c5ac81538ba6db4cadb0c7a26d178" }
+source = { editable = "../quantum-or-lib" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -3203,6 +3203,28 @@ qiskit = [
     { name = "qiskit" },
     { name = "qiskit-aer" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "bayesian-optimization", marker = "extra == 'bayesian'", specifier = ">=1.4" },
+    { name = "myqlm", marker = "extra == 'myqlm'" },
+    { name = "numpy" },
+    { name = "pennylane", marker = "extra == 'pennylane'" },
+    { name = "pennylane-lightning", marker = "extra == 'pennylane'" },
+    { name = "pulp", marker = "extra == 'ilp'", specifier = ">=2.0" },
+    { name = "qiskit", marker = "extra == 'ibm'" },
+    { name = "qiskit", marker = "extra == 'matcha'" },
+    { name = "qiskit", marker = "extra == 'qiskit'" },
+    { name = "qiskit-aer", marker = "extra == 'qiskit'" },
+    { name = "qiskit-ibm-runtime", marker = "extra == 'ibm'" },
+    { name = "qmatchatea", marker = "extra == 'matcha'" },
+    { name = "qtealeaves", marker = "extra == 'matcha'" },
+    { name = "quantum-or-lib", extras = ["ilp", "qiskit", "myqlm", "pennylane", "ibm", "matcha", "all-optimizers"], marker = "extra == 'all'" },
+    { name = "quantum-or-lib", extras = ["scipy", "bayesian"], marker = "extra == 'all-optimizers'" },
+    { name = "scipy", marker = "extra == 'scipy'", specifier = ">=1.10" },
+    { name = "tqdm" },
+]
+provides-extras = ["ilp", "qiskit", "myqlm", "pennylane", "ibm", "matcha", "scipy", "bayesian", "all-optimizers", "all"]
 
 [[package]]
 name = "quantum-or-problems"
@@ -3252,6 +3274,8 @@ vqa = [
 dev = [
     { name = "ipykernel" },
     { name = "pyarrow" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [package.metadata]
@@ -3262,13 +3286,13 @@ requires-dist = [
     { name = "platformdirs" },
     { name = "polars" },
     { name = "pyqubo", marker = "extra == 'qubo'" },
-    { name = "quantum-or-lib", git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git" },
-    { name = "quantum-or-lib", extras = ["ibm"], marker = "extra == 'ibm'" },
-    { name = "quantum-or-lib", extras = ["ilp"], marker = "extra == 'ilp'" },
-    { name = "quantum-or-lib", extras = ["matcha"], marker = "extra == 'matcha'" },
-    { name = "quantum-or-lib", extras = ["myqlm"], marker = "extra == 'myqlm'" },
-    { name = "quantum-or-lib", extras = ["pennylane"], marker = "extra == 'pennylane'" },
-    { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'" },
+    { name = "quantum-or-lib", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["ibm"], marker = "extra == 'ibm'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["ilp"], marker = "extra == 'ilp'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["matcha"], marker = "extra == 'matcha'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["myqlm"], marker = "extra == 'myqlm'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["pennylane"], marker = "extra == 'pennylane'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'", editable = "../quantum-or-lib" },
     { name = "scipy", marker = "extra == 'vqa'" },
     { name = "sympy", marker = "extra == 'vqa'" },
 ]
@@ -3278,6 +3302,7 @@ provides-extras = ["vqa", "qubo", "tsp", "qiskit", "myqlm", "pennylane", "matcha
 dev = [
     { name = "ipykernel", specifier = ">=7.3.0" },
     { name = "pyarrow", specifier = ">=25.0.0" },
+    { name = "scipy", specifier = ">=1.17.1" },
 ]
 
 [[package]]

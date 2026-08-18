@@ -5,13 +5,16 @@ build-backend = "hatchling.build"
 [tool.hatch.metadata]
 allow-direct-references = true
 
+[tool.uv.sources]
+quantum-or-lib = { path = "../quantum-or-lib", editable = true }
+
 [project]
 name = "quantum-or-problems"
 version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
 requires-python = ">=3.11"
 dependencies = [
-    "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git",
+    "quantum-or-lib",
     "numpy",
     "polars",
     "platformdirs",
@@ -39,4 +42,5 @@ ibm = ["quantum-or-lib[ibm]"]
 dev = [
     "ipykernel>=7.3.0",
     "pyarrow>=25.0.0",
+    "scipy>=1.17.1",
 ]

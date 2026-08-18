@@ -30,12 +30,6 @@ from quantum_or_problems.problems.travelling_salesman.encodings import (
 )
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
-ALL_ENCODINGS = {
-    "lehmer": LehmerEncoding,
-    "gray_trotter": GrayTrotterEncoding,
-    "group": GroupEncoding,
-}
-
 
 # ---------------------------------------------------------------------------
 # CLI
@@ -117,19 +111,11 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=LehmerEncoding(),
                 ),
-<<<<<<< HEAD
                 run_kwargs={
                     "p": p_fvqe,
-                    "num_iterations": args.iters,
+                    "max_eval": args.iters,
                     "num_shots": args.shots,
                 },
-=======
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    max_eval=args.iters,
-                    num_shots=args.shots,
-                ),
->>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
             ),
             AlgorithmConfig(
                 cls=FVQE,
@@ -138,19 +124,11 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
                 ),
-<<<<<<< HEAD
                 run_kwargs={
                     "p": p_fvqe,
-                    "num_iterations": args.iters,
+                    "max_eval": args.iters,
                     "num_shots": args.shots,
                 },
-=======
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    max_eval=args.iters,
-                    num_shots=args.shots,
-                ),
->>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
             ),
             AlgorithmConfig(
                 cls=FVQE,
@@ -159,19 +137,24 @@ def main():
                     distance_matrix=p.distance_matrix,
                     encoding=GroupEncoding(),
                 ),
-<<<<<<< HEAD
                 run_kwargs={
                     "p": p_fvqe,
-                    "num_iterations": args.iters,
+                    "max_eval": args.iters,
                     "num_shots": args.shots,
                 },
-=======
-                run_kwargs=dict(
-                    p=p_fvqe,
-                    max_eval=args.iters,
-                    num_shots=args.shots,
+            ),
+            AlgorithmConfig(
+                cls=FVQE,
+                name="FVQE-miller",
+                problem_wrapper=lambda p: TSPProblem(
+                    distance_matrix=p.distance_matrix,
+                    encoding=GroupEncoding(),
                 ),
->>>>>>> 13dd3fa42844a9ced4ae690149ff32ac682501ec
+                run_kwargs={
+                    "p": p_fvqe,
+                    "max_eval": args.iters,
+                    "num_shots": args.shots,
+                },
             ),
         ],
         runner=runner,
@@ -195,7 +178,7 @@ def main():
     print("\n[Computing unified stats...]")
 
     stats = BenchmarkStats(df)
-    stats.compute_all(threshold=0.95)
+    stats.compute_all(threshold=0.90)
     stats.summary()
 
     # Export
