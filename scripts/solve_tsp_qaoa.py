@@ -10,24 +10,24 @@ Usage:
     python scripts/solve_tsp_qaoa.py --file instances/tsp/berlin52.tsp --p 1 --iters 100
 """
 
-import os
 import argparse
+import os
 from datetime import datetime
-from scipy.optimize import minimize
 
 from quantum_or_lib.algorithms import QAOA
+from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
+from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import (
     AerRunner,
-    NumpyFastRunner,
-    MyQlmRunner,
-    PennyLaneRunner,
     MatchaRunner,
+    MyQlmRunner,
+    NumpyFastRunner,
+    PennyLaneRunner,
 )
-from quantum_or_lib.core.output import OutputLevel
-from quantum_or_lib.algorithms.optimizers.bayesian_optimizer import BayesianOptimizer
+from scipy.optimize import minimize
 
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 from quantum_or_problems.problems.travelling_salesman.encodings import OneHotEncoding
+from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
 
 def parse_args():
