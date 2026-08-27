@@ -14,9 +14,8 @@ dependencies = [
     "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git",
     "numpy",
     "polars",
-    "platformdirs",
-]
-
+    "platformdirs"
+ ]
 
 [project.optional-dependencies]
 

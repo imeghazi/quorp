@@ -16,12 +16,12 @@ import os
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
+from quantum_or_lib.algorithms.optimizers.scipy_optimizer import ScipyOptimizer
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import (
     AerRunner,
     NumpyFastRunner,
 )
-from quantum_or_lib.algorithms.optimizers.scipy_optimizer import ScipyOptimizer
 
 from quantum_or_problems.problems.travelling_salesman.encodings import (
     GrayTrotterEncoding,
@@ -40,6 +40,11 @@ ENCODINGS = {
     "miller": MillerEncoding,
 }
 
+RUNNER = {
+    "aer": AerRunner,
+    "numpy": NumpyFastRunner,
+}
+
 
 # ---------------------------------------------------------------------------
 # CLI
@@ -56,6 +61,7 @@ def parse_args():
     source.add_argument("--file", type=str, help="Path to a TSPLIB .tsp file.")
 
     parser.add_argument("--encoding", required=True, choices=list(ENCODINGS.keys()))
+    parser.add_argument("--runner", default="numpy", choices=list(RUNNER.keys()))
     parser.add_argument(
         "--iters", type=int, default=100, help="FVQE iterations (default: 100)."
     )
@@ -66,10 +72,16 @@ def parse_args():
         "--seed", type=int, default=None, help="Random seed for instance generation."
     )
     parser.add_argument(
-        "--max-threads", type=int, default=0, help="Maximum number of threads."
+        "--max-threads",
+        type=int,
+        default=0,
+        help="Maximum number of threads (aer only)",
     )
     parser.add_argument(
-        "--max-memory", type=int, default=0, help="Maximum size of memory usage."
+        "--max-memory",
+        type=int,
+        default=0,
+        help="Maximum size of memory usage (aer only)",
     )
 
     parser.add_argument(
@@ -89,15 +101,12 @@ def main():
     encoding = ENCODINGS[args.encoding]
     os.makedirs("./img", exist_ok=True)
 
-    # Runner
-
-    runner = NumpyFastRunner()
-    # runner = AerRunner(
-    #     max_parallel_threads=args.max_threads,
-    #     max_memory_mb=args.max_memory,
-    # )
-    # runner = MyQlmRunner()
-    # runner = PennyLaneRunner()
+    if args.runner == "aer":
+        runner = AerRunner(
+            max_parallel_threads=args.max_threads, max_memory_mb=args.max_memory
+        )
+    else:
+        runner = RUNNER[args.runner]()
 
     if encoding == GroupEncoding:
         encoding = GroupEncoding(args.size)

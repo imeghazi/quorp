@@ -31,7 +31,6 @@ from quantum_or_problems.problems.travelling_salesman.encodings import (
 )
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
-
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -152,7 +151,7 @@ def main():
                 name="FVQE-miller",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(),
+                    encoding=MillerEncoding(),
                 ),
                 run_kwargs={
                     "p": p_fvqe,
