@@ -14,6 +14,7 @@ Usage:
 
 import argparse
 import os
+import datetime
 
 from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.benchmarking import AlgorithmConfig, Benchmark, MetricsConfig
@@ -91,6 +92,9 @@ def main():
 
     # p_qaoa = 1
     p_fvqe = 1
+
+    ts = datetime.now().strftime("%Y-%m-%d_%Hh%M")
+    experiments_name = f"tsp_n{args.size}"
 
     print("\n[TSP Benchmark]")
     print(f"Cities    : {args.size}")
@@ -171,7 +175,7 @@ def main():
         ),
         output_dir=args.output_dir,
         output_level=level,
-        experiment_name=f"tsp_n{args.size}",
+        experiment_name=experiments_name,
     )
     df = benchmark.run()
 
@@ -182,7 +186,7 @@ def main():
     stats.summary()
 
     # Export
-    stats_path = os.path.join(args.output_dir, f"tsp_n{args.size}_stats.csv")
+    stats_path = os.path.join(args.output_dir, f"{experiments_name}_stats_{ts}.csv")
     stats.to_csv(stats_path, aggregated=True)
 
 

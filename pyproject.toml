@@ -5,16 +5,13 @@ build-backend = "hatchling.build"
 [tool.hatch.metadata]
 allow-direct-references = true
 
-[tool.uv.sources]
-quantum-or-lib = { path = "../quantum-or-lib", editable = true }
-
 [project]
 name = "quantum-or-problems"
 version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
 requires-python = ">=3.11"
 dependencies = [
-    "quantum-or-lib",
+    "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git",
     "numpy",
     "polars",
     "platformdirs",
@@ -24,7 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 
 #algorithms
-vqa = ["scipy", "sympy"]
+vqa = ["sympy"]
 qubo = ["pyqubo"]
 
 #problems
@@ -37,6 +34,15 @@ pennylane = ["quantum-or-lib[pennylane]"]
 matcha = ["quantum-or-lib[matcha]"]
 ilp = ["quantum-or-lib[ilp]"]
 ibm = ["quantum-or-lib[ibm]"]
+all-runners = ["quantum-or-lib[qiskit,myqlm,pennylane,ibm,matcha]"]
+
+#solvers
+bayesian = ["quantum-or-lib[bayesian]"]
+scipy = ["quantum-or-lib[scipy]"]
+all-optimizers = ["quantum_or_lib[all-optimizers]"]
+
+
+all = ["quantum-or-lib[all]","quantum-or-problems[vqa,qubo,tsp]"]
 
 [dependency-groups]
 dev = [

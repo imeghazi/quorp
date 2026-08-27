@@ -86,7 +86,7 @@ def parse_args():
 def main():
     args = parse_args()
     level = OutputLevel(args.output)
-    encoding = ENCODINGS[args.encoding]()
+    encoding = ENCODINGS[args.encoding]
     os.makedirs("./img", exist_ok=True)
 
     # Runner
@@ -99,6 +99,10 @@ def main():
     # runner = MyQlmRunner()
     # runner = PennyLaneRunner()
 
+    if encoding == GroupEncoding:
+        encoding = GroupEncoding(args.size)
+    else:
+        encoding = encoding()
     # Problem
     if args.file:
         problem = TSPProblem.from_file(args.file, encoding=encoding)
@@ -120,8 +124,11 @@ def main():
 
     exact = problem.solve_ilp(output_level=level)
 
-    algorithm = FVQE(
-        problem=problem, runner=runner, optimizer=ScipyOptimizer(method="COBYLA")
+    algorithm = FVQE(problem=problem, runner=runner)
+
+    from quantum_or_problems.ansatz.ansatz_test import (
+        one_layer_brickwork_ansatz,
+        two_layer_brickwork_ansatz,
     )
 
     result = algorithm.run(
@@ -129,6 +136,7 @@ def main():
         max_eval=args.iters,
         num_shots=args.shots,
         output_level=level,
+        ansatz=two_layer_brickwork_ansatz,
     )
 
     # Results
