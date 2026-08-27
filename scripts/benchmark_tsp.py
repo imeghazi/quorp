@@ -14,7 +14,7 @@ Usage:
 
 import argparse
 import os
-import datetime
+from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.benchmarking import AlgorithmConfig, Benchmark, MetricsConfig
