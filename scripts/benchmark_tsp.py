@@ -143,7 +143,7 @@ def main():
                 name="FVQE-group",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(),
+                    encoding=GroupEncoding(args.size),
                 ),
                 run_kwargs={
                     "p": p_fvqe,
@@ -197,7 +197,7 @@ def main():
                 name="FVQE-group",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(),
+                    encoding=GroupEncoding(args.size),
                 ),
                 run_kwargs={
                     "p": p_fvqe,
@@ -253,7 +253,7 @@ def main():
                 name="FVQE-group",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(),
+                    encoding=GroupEncoding(args.size),
                 ),
                 run_kwargs={
                     "p": p_fvqe,
