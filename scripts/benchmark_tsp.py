@@ -166,7 +166,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-lehmer-no1CX",
+                name="FVQE-lehmer-1CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=LehmerEncoding(),
@@ -180,7 +180,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter-no1CX",
+                name="FVQE-gray_trotter-1CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
@@ -194,7 +194,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-group-no1CX",
+                name="FVQE-group-1CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GroupEncoding(args.size),
@@ -208,7 +208,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-miller-no1CX",
+                name="FVQE-miller-1CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=MillerEncoding(),
@@ -222,7 +222,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-lehmer-no2CX",
+                name="FVQE-lehmer-2CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=LehmerEncoding(),
@@ -236,7 +236,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-gray_trotter-no2CX",
+                name="FVQE-gray_trotter-2CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GrayTrotterEncoding(),
@@ -250,7 +250,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-group-no2CX",
+                name="FVQE-group-2CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=GroupEncoding(args.size),
@@ -264,7 +264,7 @@ def main():
             ),
             AlgorithmConfig(
                 cls=FVQE,
-                name="FVQE-miller-no2CX",
+                name="FVQE-miller-2CX",
                 problem_wrapper=lambda p: TSPProblem(
                     distance_matrix=p.distance_matrix,
                     encoding=MillerEncoding(),
