@@ -1,5 +1,5 @@
 # quantum-or-problems
-LOL
+
 [![License: CeCILL](https://img.shields.io/badge/License-CeCILL-blue.svg)](https://cecill.info/licences/Licence_CeCILL_V2.1-en.html)
 
 A collection of classic Operations Research (OR) problems modeled and encoded for quantum optimization algorithms.
