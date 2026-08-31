@@ -5,7 +5,7 @@
 A collection of classic Operations Research (OR) problems modeled and encoded for quantum optimization algorithms.
 
 Note: This repository acts as the application and modeling layer. The entire execution engine — including quantum algorithms (QAOA, VQE, FVQE, Grover), primitives, circuit execution via Qiskit, and the Polars-based benchmarking infrastructure — is delegated to the core library, quantum-or-lib.
-
+LOL
 ## Architecture
 
 ```
