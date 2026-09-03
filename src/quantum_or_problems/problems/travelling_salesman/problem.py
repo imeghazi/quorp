@@ -68,6 +68,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
     #####################################################################################
     # QuantumOptimizationProblem interface
+    @property
+    def num_decision_variables(self) -> int:
+        return self.n_cities
 
     @property
     def num_qubits(self) -> int:

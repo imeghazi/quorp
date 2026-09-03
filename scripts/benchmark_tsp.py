@@ -17,7 +17,7 @@ import os
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.benchmarking import AlgorithmConfig, Benchmark, MetricsConfig
+from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sweep
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import AerRunner
 from quantum_or_lib.stats import BenchmarkStats
@@ -92,7 +92,9 @@ def main():
     # p_qaoa = 1
     p_fvqe = 1
 
-    ts = datetime.now().strftime("%Y-%m-%d_%Hh%M")
+    shard_id = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
+    n_shards = int(os.environ.get("SLURM_ARRAY_TASK_COUNT", 1))
+    ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
     experiments_name = f"tsp_n{args.size}"
 
     print("\n[TSP Benchmark]")
@@ -105,178 +107,39 @@ def main():
         two_layer_brickwork_ansatz,
     )
 
+    algorithms = sweep(
+        cls=FVQE,
+        axes={
+            "encoding": {
+                "lehmer": LehmerEncoding(),
+                "gray_trotter": GrayTrotterEncoding(),
+                "group": GroupEncoding(args.size),
+                "miller": MillerEncoding(),
+            },
+            "ansatz": {
+                "noCX": None,
+                "1CX": one_layer_brickwork_ansatz,
+                "2CX": two_layer_brickwork_ansatz,
+            },
+        },
+        problem_wrapper_factory=lambda encoding: (
+            lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
+        ),
+        base_run_kwargs={
+            "p": p_fvqe,
+            "max_eval": args.iters,
+            "num_shots": args.shots,
+        },
+        name_template="FVQE-{encoding}-{ansatz}",
+    )
+
     benchmark = Benchmark(
         problem_factory=lambda seed: TSPProblem.generate_instance(
             n_cities=args.size,
             seed=seed,
             encoding=OneHotEncoding(),
         ),
-        algorithms=[
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-lehmer-noCX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=LehmerEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-gray_trotter-noCX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GrayTrotterEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-group-noCX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(args.size),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-miller-noCX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=MillerEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-lehmer-1CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=LehmerEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": one_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-gray_trotter-1CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GrayTrotterEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": one_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-group-1CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(args.size),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": one_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-miller-1CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=MillerEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": one_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-lehmer-2CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=LehmerEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": two_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-gray_trotter-2CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GrayTrotterEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": two_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-group-2CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=GroupEncoding(args.size),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": two_layer_brickwork_ansatz,
-                },
-            ),
-            AlgorithmConfig(
-                cls=FVQE,
-                name="FVQE-miller-2CX",
-                problem_wrapper=lambda p: TSPProblem(
-                    distance_matrix=p.distance_matrix,
-                    encoding=MillerEncoding(),
-                ),
-                run_kwargs={
-                    "p": p_fvqe,
-                    "max_eval": args.iters,
-                    "num_shots": args.shots,
-                    "ansatz": two_layer_brickwork_ansatz,
-                },
-            ),
-        ],
+        algorithms=algorithms,
         runner=runner,
         instance_params=[{"seed": i} for i in range(args.instances)],
         n_runs_per_instance=args.runs,
@@ -285,6 +148,7 @@ def main():
             energy_history=True,
             best_cost_history=True,
             n_circuit_executions=True,
+            counts_history=True,
             optimal_cost=True,
             counts=True,
             optimal_params=True,
@@ -293,17 +157,18 @@ def main():
         output_level=level,
         experiment_name=experiments_name,
     )
-    df = benchmark.run()
 
-    print("\n[Computing unified stats...]")
+    benchmark.run(shard_id=shard_id, n_shards=n_shards)
 
-    stats = BenchmarkStats(df)
-    stats.compute_all(threshold=0.90)
-    stats.summary()
+    # print("\n[Computing unified stats...]")
 
-    # Export
-    stats_path = os.path.join(args.output_dir, f"{experiments_name}_stats_{ts}.csv")
-    stats.to_csv(stats_path, aggregated=True)
+    # stats = BenchmarkStats(df)
+    # stats.compute_all(threshold=0.90)
+    # stats.summary()
+
+    # # Export
+    # stats_path = os.path.join(args.output_dir, f"{ts}-{experiments_name}-stats.csv")
+    # stats.to_csv(stats_path, aggregated=True)
 
 
 if __name__ == "__main__":

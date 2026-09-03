@@ -140,6 +140,9 @@ def main():
         two_layer_brickwork_ansatz,
     )
 
+    circuit = FVQE.build_circuit()
+    print(circuit.native)
+
     result = algorithm.run(
         p=1,
         max_eval=args.iters,
