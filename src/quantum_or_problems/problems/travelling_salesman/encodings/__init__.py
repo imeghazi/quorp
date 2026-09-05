@@ -3,6 +3,7 @@ from .gray_trotter import GrayTrotterEncoding
 from .group import GroupEncoding
 from .one_hot import OneHotEncoding
 from .miller import MillerEncoding
+from .truncated_group import TruncatedGroupEncoding
 
 __all__ = [
     "LehmerEncoding",
@@ -11,4 +12,5 @@ __all__ = [
     "OneHotEncoding",
     "GroupEncoding",
     "MillerEncoding",
+    "TruncatedGroupEncoding",
 ]

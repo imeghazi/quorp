@@ -16,7 +16,7 @@ version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
 requires-python = ">=3.11"
 dependencies = [
-    "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git",
+    "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git@dev",
     "numpy",
     "polars",
     "platformdirs"
