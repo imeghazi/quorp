@@ -3368,7 +3368,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git#9fe7c261051e77ee7b2d91cb7173dc0c61f8db69" }
+source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git#81278f53f3a5d07a580a66dcacd0027a361dbf6d" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },

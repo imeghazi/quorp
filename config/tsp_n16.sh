@@ -1,0 +1,17 @@
+# Paramètres du benchmark
+SIZE=16
+INSTANCES=25
+RUNS=1
+ITERS=1000
+SHOTS=100
+
+# Paramètres SLURM
+JOB_NAME=tsp_fvqe_bench
+TIME=06:00:00
+CPUS_PER_TASK=8
+MEM=16G
+ARRAY=0-29
+PARTITION=cpu-dedicated
+ACCOUNT=dedicated-cpu@lirmm
+MAIL_USER=imran.meghazi@lirmm.fr
+MAIL_TYPE=END

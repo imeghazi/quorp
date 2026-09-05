@@ -94,7 +94,9 @@ def main():
 
     shard_id = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
     n_shards = int(os.environ.get("SLURM_ARRAY_TASK_COUNT", 1))
+    slurm_id = os.environ.get("SLURM_ARRAY_JOB_ID") or None
     ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
+    run_tag = f"{slurm_id}-{ts}" if slurm_id else f"{ts}"
     experiments_name = f"tsp_n{args.size}"
 
     print("\n[TSP Benchmark]")
@@ -156,6 +158,7 @@ def main():
         output_dir=args.output_dir,
         output_level=level,
         experiment_name=experiments_name,
+        run_tag=run_tag,
     )
 
     benchmark.run(shard_id=shard_id, n_shards=n_shards)
