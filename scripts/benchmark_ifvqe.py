@@ -33,9 +33,7 @@ from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(
-        description="IterativeFVQE vs Lehmer FVQE Benchmark"
-    )
+    parser = argparse.ArgumentParser(description="IterativeFVQE Benchmark")
     parser.add_argument("--size", type=int, default=8, help="Number of cities.")
     parser.add_argument(
         "--instances", type=int, default=10, help="Random instances (default: 10)."
@@ -90,9 +88,9 @@ def main():
     slurm_id = os.environ.get("SLURM_ARRAY_JOB_ID") or None
     ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
     run_tag = f"{slurm_id}-{ts}" if slurm_id else f"{ts}"
-    experiments_name = f"tsp_iterative_vs_lehmer_n{args.size}"
+    experiments_name = f"tsp_iterative_n{args.size}"
 
-    print("\n[IterativeFVQE vs Lehmer FVQE Benchmark]")
+    print("\n[IterativeFVQE Benchmark]")
     print(f"Cities    : {args.size}")
     print(f"Iters/run : {args.iters}")
     print(f"Rounds    : {args.rounds}")
