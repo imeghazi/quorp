@@ -5,10 +5,8 @@ build-backend = "hatchling.build"
 [tool.hatch.metadata]
 allow-direct-references = true
 
-# [tool.uv.sources]
-# quantum-or-lib = { path = "../quantum-or-lib", editable = true }
-
-
+#[tool.uv.sources]
+#quantum-or-lib = { path = "../quantum-or-lib", editable = true }
 
 [project]
 name = "quantum-or-problems"

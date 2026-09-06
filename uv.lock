@@ -1106,11 +1106,11 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "jaxlib", version = "0.10.2", source = { registry = "https://pypi.org/simple" } },
-    { name = "ml-dtypes" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
-    { name = "opt-einsum" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "jaxlib", version = "0.10.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "ml-dtypes", marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "opt-einsum", marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d2/73/eb91d98fcadfa2cbcfdd4e417ab116e47eb20882acc5ee678e47c35d6b57/jax-0.10.2.tar.gz", hash = "sha256:bf77428a8c2e6904c4f46d5ab12aa5cfc6cad2179f07f7e4c0fc75ac86ef0639", size = 2775110, upload-time = "2026-06-17T23:44:57.818Z" }
 wheels = [
@@ -1127,11 +1127,11 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "jaxlib", version = "0.11.1", source = { registry = "https://pypi.org/simple" } },
-    { name = "ml-dtypes" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" } },
-    { name = "opt-einsum" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "jaxlib", version = "0.11.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "ml-dtypes", marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "opt-einsum", marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/90/aa/c3b6ac3863a490661e255d2356802b54d57b533460fa221d30743d81a6c1/jax-0.11.1.tar.gz", hash = "sha256:43e0d45b1dac002eca04c2de73298395225dd0d4651e3f573a540eaa18abfd80", size = 2864119, upload-time = "2026-08-17T20:31:29.938Z" }
 wheels = [
@@ -1146,9 +1146,9 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "ml-dtypes" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "ml-dtypes", marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b2/2c/7038fc73154307389631b5b2dbe5ac529e1918eecc19a27e6644ad114bbf/jaxlib-0.10.2-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:5a98873fc867623b81f2bee15d554b8edd6588a183d01fa50d21b1e3db96ff2b", size = 61429039, upload-time = "2026-06-17T23:43:44.858Z" },
@@ -1185,9 +1185,9 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "ml-dtypes" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" } },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "ml-dtypes", marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6a/b4/9a7caf8704536e694ab8b4286eb4afa2224f3f75283f370d2246343e7bbc/jaxlib-0.11.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:384f633331c012491ccd65c38d47cd80d4131f5b3852694766bffa9385ddc9f3", size = 63173264, upload-time = "2026-08-17T20:30:07.721Z" },
@@ -3368,7 +3368,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#308c9eb0bbddf16732aba2afe3cbebcd307cd598" }
+source = { editable = "../quantum-or-lib" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -3425,6 +3425,29 @@ scipy = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "bayesian-optimization", marker = "extra == 'bayesian'", specifier = ">=1.4" },
+    { name = "myqlm", marker = "extra == 'myqlm'" },
+    { name = "numpy" },
+    { name = "pennylane", marker = "extra == 'pennylane'" },
+    { name = "pennylane-lightning", marker = "extra == 'pennylane'" },
+    { name = "pulp", marker = "extra == 'ilp'", specifier = ">=2.0" },
+    { name = "qiskit", marker = "extra == 'ibm'" },
+    { name = "qiskit", marker = "extra == 'matcha'" },
+    { name = "qiskit", marker = "extra == 'qiskit'" },
+    { name = "qiskit-aer", marker = "extra == 'qiskit'" },
+    { name = "qiskit-ibm-runtime", marker = "extra == 'ibm'" },
+    { name = "qmatchatea", marker = "extra == 'matcha'" },
+    { name = "qtealeaves", marker = "extra == 'matcha'" },
+    { name = "quantum-or-lib", extras = ["ilp", "all-runners", "all-optimizers"], marker = "extra == 'all'" },
+    { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'" },
+    { name = "quantum-or-lib", extras = ["scipy", "bayesian"], marker = "extra == 'all-optimizers'" },
+    { name = "scipy", marker = "extra == 'scipy'", specifier = ">=1.10" },
+    { name = "tqdm" },
+]
+provides-extras = ["ilp", "qiskit", "myqlm", "pennylane", "ibm", "matcha", "all-runners", "scipy", "bayesian", "all-optimizers", "all"]
 
 [[package]]
 name = "quantum-or-problems"
@@ -3503,18 +3526,18 @@ requires-dist = [
     { name = "platformdirs" },
     { name = "polars" },
     { name = "pyqubo", marker = "extra == 'qubo'" },
-    { name = "quantum-or-lib", git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev" },
-    { name = "quantum-or-lib", extras = ["all"], marker = "extra == 'all'" },
-    { name = "quantum-or-lib", extras = ["all-optimizers"], marker = "extra == 'all-optimizers'" },
-    { name = "quantum-or-lib", extras = ["bayesian"], marker = "extra == 'bayesian'" },
-    { name = "quantum-or-lib", extras = ["ibm"], marker = "extra == 'ibm'" },
-    { name = "quantum-or-lib", extras = ["ilp"], marker = "extra == 'ilp'" },
-    { name = "quantum-or-lib", extras = ["matcha"], marker = "extra == 'matcha'" },
-    { name = "quantum-or-lib", extras = ["myqlm"], marker = "extra == 'myqlm'" },
-    { name = "quantum-or-lib", extras = ["pennylane"], marker = "extra == 'pennylane'" },
-    { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'" },
-    { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'" },
-    { name = "quantum-or-lib", extras = ["scipy"], marker = "extra == 'scipy'" },
+    { name = "quantum-or-lib", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["all"], marker = "extra == 'all'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["all-optimizers"], marker = "extra == 'all-optimizers'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["bayesian"], marker = "extra == 'bayesian'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["ibm"], marker = "extra == 'ibm'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["ilp"], marker = "extra == 'ilp'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["matcha"], marker = "extra == 'matcha'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["myqlm"], marker = "extra == 'myqlm'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["pennylane"], marker = "extra == 'pennylane'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", extras = ["scipy"], marker = "extra == 'scipy'", editable = "../quantum-or-lib" },
     { name = "quantum-or-problems", extras = ["vqa", "qubo", "tsp"], marker = "extra == 'all'" },
     { name = "sympy", marker = "extra == 'vqa'" },
 ]
@@ -3693,7 +3716,7 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7a/97/5a3609c4f8d58b039179648e62dd220f89864f56f7357f5d4f45c29eb2cc/scipy-1.17.1.tar.gz", hash = "sha256:95d8e012d8cb8816c226aef832200b1d45109ed4464303e997c5b13122b297c0", size = 30573822, upload-time = "2026-02-23T00:26:24.851Z" }
 wheels = [
@@ -3769,7 +3792,7 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307", size = 30781235, upload-time = "2026-08-21T23:28:50.599Z" }
 wheels = [

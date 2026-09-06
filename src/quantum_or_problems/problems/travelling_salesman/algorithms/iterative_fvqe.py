@@ -15,11 +15,6 @@ from quantum_or_problems.problems.travelling_salesman.algorithms.local_search.tw
 class IterativeFVQE:
     """
     Alternates FVQE rounds with a single best-improving 2-opt move.
-
-    Each round's 2-opt move is stored and applied on top of all previous
-    moves when decoding, so the tour space explored by FVQE keeps shifting
-    around the best solution found so far (accumulated / hill-climbing
-    variant).
     """
 
     def __init__(self, problem, runner, optimizer=None):
@@ -32,13 +27,6 @@ class IterativeFVQE:
         for move in self._moves:
             tour = tour[move]
         return tour.tolist()
-
-    def decode(self, bitstring: str) -> list:
-        """
-        Decodes a bitstring using the accumulated moves from the run.
-        Usable after run() completes, since problem.decode is restored.
-        """
-        return self._decode_with_moves(bitstring)
 
     def run(
         self,
@@ -55,7 +43,12 @@ class IterativeFVQE:
         original_decode = self.problem.decode
         self.problem.decode = self._decode_with_moves
 
+        merged_histories: dict[str, list] = {}
+        round_lengths = []
+        round_best_costs = []
         best_result = None
+        best_counts = None
+
         try:
             for round_idx in range(n_rounds):
                 result = self.fvqe.run(
@@ -68,8 +61,15 @@ class IterativeFVQE:
                     output_level=output_level,
                 )
 
+                for key, values in result.histories.items():
+                    merged_histories.setdefault(key, []).extend(values)
+
+                round_lengths.append(len(result.histories.get("energy_history", [])))
+                round_best_costs.append(result.best_cost)
+
                 if best_result is None or result.best_cost < best_result.best_cost:
                     best_result = result
+                    best_counts = result.counts
 
                 tour = self.problem.decode(result.best_bitstring)
                 move = best_improving_2opt_move(tour, self.problem.distance_matrix)
@@ -79,4 +79,19 @@ class IterativeFVQE:
         finally:
             self.problem.decode = original_decode
 
+        best_result.histories = merged_histories
+        best_result.counts = best_counts
+        best_result.extra = {
+            "n_rounds_used": len(round_lengths),
+            "round_lengths": round_lengths,
+            "round_best_costs": round_best_costs,
+        }
+
         return best_result
+
+    def decode(self, bitstring: str) -> list:
+        """
+        Decodes a bitstring using the accumulated moves from the run.
+        Usable after run() completes, since problem.decode is restored.
+        """
+        return self._decode_with_moves(bitstring)

@@ -25,6 +25,7 @@ def parse_args():
     )
     parser.add_argument("--output-dir", default="./experiments/")
     parser.add_argument("--delete-shards", action="store_true")
+    parser.add_argument("--experiment-name", default="expe")
     parser.add_argument(
         "--stats-threshold",
         type=float,
@@ -44,7 +45,7 @@ def main():
     if not args.run_id:
         raise ValueError("--run-id is required (or set $SLURM_ARRAY_JOB_ID).")
 
-    experiment_name = f"tsp_n{args.size}"
+    experiment_name = f"{args.experiment_name}_n{args.size}"
 
     df = merge_shards(
         output_dir=args.output_dir,

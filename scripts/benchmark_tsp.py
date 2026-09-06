@@ -20,7 +20,6 @@ from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sweep
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import AerRunner
-from quantum_or_lib.stats import BenchmarkStats
 
 from quantum_or_problems.problems.travelling_salesman.encodings import (
     GrayTrotterEncoding,

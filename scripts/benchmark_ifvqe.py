@@ -22,8 +22,8 @@ from quantum_or_problems.problems.travelling_salesman.algorithms.iterative_fvqe 
 )
 from quantum_or_problems.problems.travelling_salesman.encodings import (
     LehmerEncoding,
-    TruncatedGroupEncoding,
     MillerEncoding,
+    TruncatedGroupEncoding,
 )
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
@@ -38,13 +38,23 @@ def parse_args():
     parser.add_argument(
         "--instances", type=int, default=10, help="Random instances (default: 10)."
     )
-    parser.add_argument("--runs", type=int, default=1, help="Runs per instance.")
     parser.add_argument(
-        "--iters", type=int, default=50, help="FVQE iterations per round/run."
+        "--runs", type=int, default=1, help="Runs per instance (default: 1)."
     )
-    parser.add_argument("--shots", type=int, default=100, help="Measurement shots.")
     parser.add_argument(
-        "--rounds", type=int, default=5, help="FVQE/2-opt rounds (IterativeFVQE only)."
+        "--iters",
+        type=int,
+        default=50,
+        help="FVQE iterations per round/run (default: 50).",
+    )
+    parser.add_argument(
+        "--shots", type=int, default=100, help="Measurement shots (default: 100)."
+    )
+    parser.add_argument(
+        "--rounds",
+        type=int,
+        default=5,
+        help="FVQE/2-opt rounds (IterativeFVQE only) (default: 5).",
     )
     parser.add_argument("--tol", type=float, default=None, help="Plateau tolerance.")
     parser.add_argument("--patience", type=int, default=10, help="Plateau window.")
@@ -74,12 +84,12 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
-    # runner = AerRunner(
-    #     method="matrix_product_state",
-    #     max_parallel_threads=args.max_threads,
-    #     max_memory_mb=args.max_memory,
-    # )
-    runner = NumpyFastRunner()
+    runner = AerRunner(
+        method="matrix_product_state",
+        max_parallel_threads=args.max_threads,
+        max_memory_mb=args.max_memory,
+    )
+    # runner = NumpyFastRunner()
 
     p_fvqe = 1
 
