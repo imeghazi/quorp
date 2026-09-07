@@ -33,4 +33,4 @@ srun --dependency=afterok:$ARRAY_JOB_ID --partition=$PARTITION --account=$ACCOUN
 EXP_DIR=./experiments/${ARRAY_JOB_ID}_tsp_n${SIZE}
 
 echo "All shards done, merging..."
-uv run scripts/merge_tsp.py --run-tag $ARRAY_JOB_ID --output-dir $EXP_DIR --delete-shards
+uv run scripts/merge_tsp.py --run-id $ARRAY_JOB_ID --output-dir $EXP_DIR --delete-shards
