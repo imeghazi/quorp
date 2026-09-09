@@ -6,6 +6,7 @@ An encoding defines how a TSP permutation is mapped to/from a qubit register.
 """
 
 from abc import ABC, abstractmethod
+
 import numpy as np
 
 
@@ -24,7 +25,6 @@ class TSPEncoding(ABC):
     @abstractmethod
     def name(self) -> str:
         """Short name used in output files and display."""
-        pass
 
     @abstractmethod
     def num_qubits(self, n_cities: int) -> int:
@@ -37,7 +37,6 @@ class TSPEncoding(ABC):
         Returns:
             Number of qubits.
         """
-        pass
 
     @abstractmethod
     def decode(self, bitstring: str, n_cities: int) -> list:
@@ -52,7 +51,6 @@ class TSPEncoding(ABC):
             List of city indices representing the tour order.
             Invalid encodings may return None or a repeated-city list.
         """
-        pass
 
     @abstractmethod
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
@@ -65,7 +63,6 @@ class TSPEncoding(ABC):
             num_qubits: number of qubits.
             p:          number of layers.
         """
-        pass
 
     @abstractmethod
     def initial_params(self, n_cities: int, p: int) -> np.ndarray:
@@ -79,4 +76,3 @@ class TSPEncoding(ABC):
         Returns:
             numpy array of initial theta values.
         """
-        pass

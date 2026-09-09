@@ -1,16 +1,18 @@
-from .lehmer import LehmerEncoding
 from .gray_trotter import GrayTrotterEncoding
 from .group import GroupEncoding
-from .one_hot import OneHotEncoding
+from .lehmer import LehmerEncoding
 from .miller import MillerEncoding
+from .one_hot import OneHotEncoding
+from .random import RandomTSP
 from .truncated_group import TruncatedGroupEncoding
 
 __all__ = [
-    "LehmerEncoding",
     "GrayTrotterEncoding",
-    "LorenzoEncoding",
-    "OneHotEncoding",
     "GroupEncoding",
+    "LehmerEncoding",
+    "LorenzoEncoding",
     "MillerEncoding",
+    "OneHotEncoding",
+    "RandomTSP",
     "TruncatedGroupEncoding",
 ]
