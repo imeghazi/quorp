@@ -1,17 +1,22 @@
-"""Parsing utilities for raw FVQE run CSVs into clean Polars frames."""
+"""Parsing utilities for raw FVQE run Parquet files into clean Polars frames."""
 
 from __future__ import annotations
 
 import polars as pl
+from quantum_or_lib.stats.stats import load_parquet
 
 
-def parse_run_csv(path: str) -> pl.DataFrame:
-    """Loads a raw runs CSV (1 row = 1 run) and derives encoding/n_cities."""
-    df = pl.read_csv(
-        path,
-        infer_schema_length=10000,
-        schema_overrides={"best_bitstring": pl.String},
-    )
+def parse_run_parquet(path: str) -> pl.DataFrame:
+    """
+    Loads a raw runs Parquet (1 row = 1 run), unpacks histories, and
+    derives encoding/n_cities/instance_seed.
+
+    best_cost_history stays raw (per-iteration minimum, not a running
+    minimum) — consumers needing a monotone convergence curve apply
+    cum_min themselves (see quantum_or_lib.stats.stats.compute_all, or
+    convergence_at_iteration.add_cost_at_iteration_columns for this module).
+    """
+    df = load_parquet(path)
 
     df = df.with_columns(
         pl.col("algorithm").str.split("-").list.get(1).alias("encoding"),
@@ -25,23 +30,23 @@ def parse_run_csv(path: str) -> pl.DataFrame:
         .alias("instance_seed"),
     )
 
-    for col in ["energy_history", "best_cost_history"]:
-        if col in df.columns:
-            df = df.with_columns(
-                pl.col(col)
-                .str.split(", ")
-                .list.eval(pl.element().cast(pl.Float64))
-                .alias(col)
-            )
-
     return df
 
 
 def convergence_metrics(
     df: pl.DataFrame, threshold_ratio: float = 1.05
 ) -> pl.DataFrame:
-    """Adds per-run convergence metrics derived from the histories."""
+    """
+    Adds per-run convergence metrics derived from the histories.
+
+    Uses the running minimum of best_cost_history internally (raw values
+    are turned into a monotone curve via cum_min before computing
+    iter_to_threshold).
+    """
     df = df.with_columns(
+        pl.col("best_cost_history")
+        .list.eval(pl.element().cum_min())
+        .alias("_running_min"),
         pl.col("best_cost_history").list.len().alias("n_iterations"),
         pl.col("energy_history")
         .list.eval(pl.element().diff().abs())
@@ -50,12 +55,12 @@ def convergence_metrics(
     )
 
     df = df.with_columns(
-        pl.struct(["best_cost_history", "optimal_cost"])
+        pl.struct(["_running_min", "optimal_cost"])
         .map_elements(
             lambda s: next(
                 (
                     i
-                    for i, c in enumerate(s["best_cost_history"])
+                    for i, c in enumerate(s["_running_min"])
                     if c <= threshold_ratio * s["optimal_cost"]
                 ),
                 None,
@@ -67,7 +72,7 @@ def convergence_metrics(
         pl.col("_energy_abs_diffs").list.mean().alias("mean_roughness"),
     )
 
-    return df.drop("_energy_abs_diffs")
+    return df.drop("_energy_abs_diffs", "_running_min")
 
 
 def aggregate_by_config(df: pl.DataFrame) -> pl.DataFrame:

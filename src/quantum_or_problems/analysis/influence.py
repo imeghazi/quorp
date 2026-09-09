@@ -1,0 +1,291 @@
+import argparse
+import os
+
+import matplotlib.pyplot as plt
+import numpy as np
+import polars as pl
+import pyfwht as fwht
+from tqdm import tqdm
+
+from quantum_or_problems.problems.travelling_salesman.encodings import (
+    GrayTrotterEncoding,
+    GroupEncoding,
+    LehmerEncoding,
+    MillerEncoding,
+    OneHotEncoding,
+    RandomTSP,
+    TruncatedGroupEncoding,
+)
+from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+
+ENCODINGS = {
+    # "one_hot": OneHotEncoding,
+    "lehmer": LehmerEncoding,
+    "gray_trotter": GrayTrotterEncoding,
+    # "group": GroupEncoding,
+    "miller": MillerEncoding,
+    # "truncated": TruncatedGroupEncoding,
+    "random_tsp": RandomTSP,
+}
+
+
+def analyze_function(encoding, n_cities, problem):
+    """Computes local influences, normalized Fourier weights, and total influence."""
+    num_q = encoding.num_qubits(n_cities)
+    evaluations = np.zeros(2**num_q)
+
+    for k in range(2**num_q):
+        x_str = f"{k:0{num_q}b}"[::-1]
+        decoded = encoding.decode(x_str, n_cities)
+        evaluations[k] = problem.cost(decoded)
+
+    fourier_coeffs = fwht.fwht(evaluations) / (2**num_q)
+
+    local_influences = np.zeros(num_q)
+    weights_by_degree = np.zeros(num_q + 1)
+
+    for k, coef in enumerate(fourier_coeffs):
+        coef_sq = coef**2
+        degree = k.bit_count()
+        weights_by_degree[degree] += coef_sq
+
+        for i in range(num_q):
+            if k & (1 << i):
+                local_influences[i] += coef_sq
+
+    total_influence = sum(d * weights_by_degree[d] for d in range(num_q + 1))
+
+    total_variance = np.sum(weights_by_degree[1:])
+    if total_variance > 0:
+        normalized_weights = weights_by_degree / total_variance
+    else:
+        normalized_weights = weights_by_degree
+
+    return local_influences, normalized_weights, total_influence
+
+
+# ==========================================
+# Plotting Functions
+# ==========================================
+
+
+def plot_global_influence(df_global, save_path):
+    """Plots the total influence vs number of cities."""
+    plt.figure(figsize=(8, 5))
+
+    pivot_df = df_global.pivot(
+        index="n_cities", columns="encoding", values="total_influence"
+    ).sort("n_cities")
+
+    x = pivot_df["n_cities"].to_numpy()
+    encodings = [col for col in pivot_df.columns if col != "n_cities"]
+
+    for enc in encodings:
+        plt.plot(x, pivot_df[enc].to_numpy(), marker="o", label=enc)
+
+    plt.title(r"Average Global Influence vs $n$")
+    plt.xlabel("Number of cities ($n$)")
+    plt.ylabel("Total Influence")
+    plt.grid(True, linestyle="--", alpha=0.6)
+    plt.legend(title="Encoding")
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    plt.close()
+
+
+def plot_grouped_bar(
+    df, index_col, value_col, target_n, save_path, title, xlabel, ylabel, ylim=None
+):
+    """Generic function to plot grouped bar charts from Polars data."""
+    plt.figure(figsize=(10, 5))
+
+    df_filtered = df.filter(pl.col("n_cities") == target_n)
+    pivot_df = (
+        df_filtered.pivot(index=index_col, columns="encoding", values=value_col)
+        .sort(index_col)
+        .fill_null(0.0)
+    )
+
+    x = pivot_df[index_col].to_numpy()
+    encodings = [col for col in pivot_df.columns if col != index_col]
+
+    width = 0.8 / len(encodings)
+
+    for idx, enc in enumerate(encodings):
+        offset = (idx - len(encodings) / 2 + 0.5) * width
+        y = pivot_df[enc].to_numpy()
+        plt.bar(x + offset, y, width=width, label=enc, edgecolor="black", linewidth=0.5)
+
+    plt.title(title)
+    plt.xlabel(xlabel)
+    plt.ylabel(ylabel)
+    if ylim is not None:
+        plt.ylim(ylim)
+    plt.xticks(x, rotation=0)
+    plt.grid(axis="y", linestyle="--", alpha=0.6)
+    plt.legend(title="Encoding")
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    plt.close()
+
+
+# ==========================================
+# Main Execution
+# ==========================================
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Compute influence stats of available TSP encodings."
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--size", type=int, help="Generate a random instance of this specific size."
+    )
+    source.add_argument("--file", type=str, help="Path to a TSPLIB .tsp file.")
+    source.add_argument(
+        "--range-size", type=int, nargs=3, help="Range of sizes: start stop step."
+    )
+
+    parser.add_argument(
+        "--num-instances", type=int, default=25, help="Number of random instances."
+    )
+    parser.add_argument(
+        "--seed", type=int, default=0, help="Random seed for instance generation."
+    )
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    args = parse_args()
+
+    if args.file:
+        raise NotImplementedError(
+            "TSPLIB file loading is not yet supported in this script."
+        )
+    elif args.size:
+        target_sizes = [args.size]
+    else:
+        target_sizes = list(np.arange(*args.range_size))
+
+    n_instances = args.num_instances
+    base_seed = args.seed
+    max_size = max(target_sizes)
+
+    global_records = []
+    local_records = []
+    spectral_records = []
+
+    total_iterations = len(target_sizes) * n_instances * len(ENCODINGS)
+    print(
+        f"Computing for n_cities from {min(target_sizes)} to {max_size} ({n_instances} instances each)\n"
+    )
+
+    print(f"Set of encoding tested : {ENCODINGS.keys()}")
+
+    with tqdm(total=total_iterations, desc="Analyzing encodings", unit="calc") as pbar:
+        for n_cities in target_sizes:
+            active_encoding = {}
+            for k, v in ENCODINGS.items():
+                if k == "group" or k == "truncated" or k == "random_tsp":
+                    active_encoding[k] = v(n_cities)
+                elif k == "one_hot":
+                    if n_cities < 5:
+                        active_encoding[k] = v()
+                else:
+                    active_encoding[k] = v()
+
+            sum_total_inf = {name: 0.0 for name in active_encoding}
+            sum_local_inf = {
+                name: np.zeros(enc.num_qubits(n_cities))
+                for name, enc in active_encoding.items()
+            }
+            sum_weights = {
+                name: np.zeros(enc.num_qubits(n_cities) + 1)
+                for name, enc in active_encoding.items()
+            }
+
+            for instance_idx in range(n_instances):
+                current_seed = base_seed + instance_idx
+                problem = TSPProblem.generate_instance(
+                    n_cities=n_cities, encoding=LehmerEncoding, seed=current_seed
+                )
+
+                for name, enc in active_encoding.items():
+                    loc_inf, weights, tot_inf = analyze_function(enc, n_cities, problem)
+                    sum_total_inf[name] += tot_inf
+                    sum_local_inf[name] += loc_inf
+                    sum_weights[name] += weights
+                    pbar.update(1)
+
+            for name, enc in active_encoding.items():
+                avg_total = sum_total_inf[name] / n_instances
+                avg_local = sum_local_inf[name] / n_instances
+                avg_weights = sum_weights[name] / n_instances
+
+                global_records.append(
+                    {
+                        "encoding": name,
+                        "n_cities": n_cities,
+                        "total_influence": avg_total,
+                    }
+                )
+
+                for i, val in enumerate(avg_local):
+                    local_records.append(
+                        {
+                            "encoding": name,
+                            "n_cities": n_cities,
+                            "qubit_index": i,
+                            "local_influence": val,
+                        }
+                    )
+
+                for d, val in enumerate(avg_weights):
+                    spectral_records.append(
+                        {
+                            "encoding": name,
+                            "n_cities": n_cities,
+                            "degree": d,
+                            "weight": val,
+                        }
+                    )
+
+    os.makedirs("./data", exist_ok=True)
+    os.makedirs("./img", exist_ok=True)
+
+    df_global = pl.DataFrame(global_records)
+    df_local = pl.DataFrame(local_records)
+    df_spectral = pl.DataFrame(spectral_records)
+
+    df_global.write_parquet("./data/influence_global.parquet")
+    df_local.write_parquet("./data/influence_local.parquet")
+    df_spectral.write_parquet("./data/influence_spectral.parquet")
+    print("\nData successfully exported to ./data/ (*.parquet)")
+
+    plot_global_influence(df_global, "./img/plot_global_influence.png")
+
+    plot_grouped_bar(
+        df=df_local,
+        index_col="qubit_index",
+        value_col="local_influence",
+        target_n=max_size,
+        save_path=f"./img/plot_local_influence_{max_size}cities.png",
+        title=f"Average Local Influence ({max_size} cities)",
+        xlabel="Bit Coordinate ($i$)",
+        ylabel=r"Local Influence $I_i[f]$",
+    )
+
+    plot_grouped_bar(
+        df=df_spectral,
+        index_col="degree",
+        value_col="weight",
+        target_n=max_size,
+        save_path=f"./img/plot_spectral_weights_{max_size}cities.png",
+        title=f"Spectral Weight Distribution ({max_size} cities)",
+        xlabel=r"Monomial Degree ($d = |S|$)",
+        ylabel="Fraction of Variance",
+        ylim=(0, 1.05),
+    )
+
+    print("Plots successfully saved to ./img/")

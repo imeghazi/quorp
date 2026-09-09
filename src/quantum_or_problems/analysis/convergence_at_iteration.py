@@ -9,6 +9,12 @@ improvement" near the end of the window rather than a genuine plateau.
 Comparing all encodings at the same iteration count avoids that, since
 we're not asking "did it stabilize" at all, just "how good was it at
 iteration k".
+
+IMPORTANT: `best_cost_history` here must already be a running minimum
+(monotone, non-increasing), not the raw per-iteration best_cost the
+benchmark stores. Use run_parsing.parse_run_parquet to load runs — it
+applies the cum_min automatically. Passing a non-monotone history will
+give a "value at iteration k" that isn't a valid convergence floor.
 """
 
 from __future__ import annotations
@@ -34,20 +40,17 @@ def add_cost_at_iteration_columns(
     optimal_col: str = "optimal_cost",
 ) -> pl.DataFrame:
     """
-    Adds one column per requested iteration k:
-      - best_cost_at_iter_{k}
-      - approx_ratio_at_iter_{k}  (best_cost_at_iter_k / optimal_cost)
-
-    Also adds `min_history_len` so you can check coverage: if many runs
-    have fewer iterations than your chosen k, the comparison is silently
-    using their last value as a floor rather than their true value at k,
-    which biases in favor of runs that were cut short. Check this before
-    trusting the comparison.
+    Adds one column per requested iteration k, computed on the
+    running-minimum of `history_col` (raw per-iteration values are
+    turned into a monotone curve internally via cum_min).
     """
-    df = df.with_columns(pl.col(history_col).list.len().alias("min_history_len"))
+    df = df.with_columns(
+        pl.col(history_col).list.eval(pl.element().cum_min()).alias("_running_min")
+    )
+    df = df.with_columns(pl.col("_running_min").list.len().alias("min_history_len"))
     for k in iterations:
         df = df.with_columns(
-            pl.col(history_col)
+            pl.col("_running_min")
             .map_elements(
                 lambda h, k=k: cost_at_iteration(h, k), return_dtype=pl.Float64
             )
@@ -58,7 +61,7 @@ def add_cost_at_iteration_columns(
                 f"approx_ratio_at_iter_{k}"
             )
         )
-    return df
+    return df.drop("_running_min")
 
 
 def coverage_report(
