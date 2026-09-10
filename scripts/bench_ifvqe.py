@@ -162,7 +162,7 @@ def main():
         metrics=MetricsConfig(
             energy_history=True,
             best_cost_history=True,
-            n_circuit_executions=True,
+            num_circuit_executions=True,
             counts_history=True,
             optimal_cost=True,
             counts=True,

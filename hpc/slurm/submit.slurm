@@ -7,7 +7,7 @@ source "$CONFIG"
 EXP_DIR="./experiments/${SLURM_ARRAY_JOB_ID}_tsp_n${SIZE}"
 mkdir -p "$EXP_DIR"
 
-uv run scripts/benchmark_ifvqe.py \
+uv run scripts/bench_ifvqe.py \
     --size "$SIZE" \
     --instances "$INSTANCES" \
     --runs "$RUNS" \

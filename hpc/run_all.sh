@@ -3,15 +3,15 @@
 
 set -euo pipefail
 
-CONFIG=${CONFIG:-hpc/config/tsp_n16.sh}
+CONFIG=${CONFIG:-hpc/config/tsp.sh}
 source "$CONFIG"
 
 mkdir -p logs experiments
 
 ARRAY_JOB_ID=$(sbatch --parsable \
     --job-name="$JOB_NAME" \
-    --output="logs/${JOB_NAME}_%A_%a.out" \
-    --error="logs/${JOB_NAME}_%A_%a.err" \
+    --output="logs/${JOB_NAME}/${JOB_NAME}_%A_%a.out" \
+    --error="logs/${JOB_NAME}/${JOB_NAME}_%A_%a.err" \
     --time="$TIME" \
     --nodes=1 \
     --ntasks=1 \

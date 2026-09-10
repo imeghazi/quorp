@@ -1,6 +1,6 @@
 #!/bin/bash
 
-source venv_or_module_load_if_needed   # si besoin sur ton HPC
+source venv_or_module_load_if_needed 
 
 uv run python -c "
 from quantum_or_lib.benchmarking import io
