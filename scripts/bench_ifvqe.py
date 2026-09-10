@@ -15,7 +15,7 @@ from datetime import datetime
 from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sweep
 from quantum_or_lib.core.output import OutputLevel
-from quantum_or_lib.runners import AerRunner, NumpyFastRunner
+from quantum_or_lib.runners import AerRunner
 
 from quantum_or_problems.problems.travelling_salesman.algorithms.iterative_fvqe import (
     IterativeFVQE,
@@ -89,7 +89,6 @@ def main():
         max_parallel_threads=args.max_threads,
         max_memory_mb=args.max_memory,
     )
-    # runner = NumpyFastRunner()
 
     p_fvqe = 1
 
@@ -97,7 +96,7 @@ def main():
     n_shards = int(os.environ.get("SLURM_ARRAY_TASK_COUNT", 1))
     slurm_id = os.environ.get("SLURM_ARRAY_JOB_ID") or None
     ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
-    run_tag = f"{slurm_id}-{ts}" if slurm_id else f"{ts}"
+    run_tag = f"{ts}-{slurm_id}" if slurm_id else f"{ts}"
     experiments_name = f"tsp_iterative_n{args.size}"
 
     print("\n[IterativeFVQE Benchmark]")
