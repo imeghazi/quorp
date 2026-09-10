@@ -9,7 +9,7 @@ TOL=1
 PATIENCE=25
 
 # Paramètres SLURM
-JOB_NAME=tsp_fvqe_bench
+JOB_NAME=tsp_ifvqe_bench
 TIME=12:00:00
 CPUS_PER_TASK=8
 MEM=16G

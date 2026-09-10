@@ -65,13 +65,16 @@ class IterativeFVQE:
                     merged_histories.setdefault(key, []).extend(values)
 
                 round_lengths.append(len(result.histories.get("energy_history", [])))
-                round_best_costs.append(result.best_cost)
+                round_best_costs.append(result.final_best_cost)
 
-                if best_result is None or result.best_cost < best_result.best_cost:
+                if (
+                    best_result is None
+                    or result.final_best_cost < best_result.final_best_cost
+                ):
                     best_result = result
-                    best_counts = result.counts
+                    best_counts = result.final_counts
 
-                tour = self.problem.decode(result.best_bitstring)
+                tour = self.problem.decode(result.final_best_bitstring)
                 move = best_improving_2opt_move(tour, self.problem.distance_matrix)
                 if move is None:
                     break  # no improving 2-opt left, stop early
@@ -82,7 +85,7 @@ class IterativeFVQE:
         best_result.histories = merged_histories
         best_result.counts = best_counts
         best_result.extra = {
-            "n_rounds_used": len(round_lengths),
+            "num_rounds_used": len(round_lengths),
             "round_lengths": round_lengths,
             "round_best_costs": round_best_costs,
         }

@@ -1,6 +1,6 @@
 version = 1
 revision = 3
-requires-python = "==3.11.15"
+requires-python = "==3.11.*"
 
 [[package]]
 name = "annotated-types"
@@ -1307,15 +1307,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pyfwht"
-version = "2.0.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c6/60/6b6f3131609bff01718378537ad1ee0d5b32803b2515df88f4a0728b04dd/pyfwht-2.0.1.tar.gz", hash = "sha256:ab22ffa9b7cd3d1371257f35342d3071d1703e4be88d45b9475ea3c465c5475d", size = 114470, upload-time = "2025-11-27T16:49:07.729Z" }
-
-[[package]]
 name = "pygments"
 version = "2.21.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1954,7 +1945,6 @@ dependencies = [
     { name = "numpy" },
     { name = "platformdirs" },
     { name = "polars" },
-    { name = "pyfwht" },
     { name = "quantum-or-lib" },
 ]
 
@@ -2021,7 +2011,6 @@ requires-dist = [
     { name = "numpy" },
     { name = "platformdirs" },
     { name = "polars" },
-    { name = "pyfwht", specifier = ">=2.0.1" },
     { name = "pyqubo", marker = "extra == 'qubo'" },
     { name = "quantum-or-lib", git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev" },
     { name = "quantum-or-lib", extras = ["all"], marker = "extra == 'all'" },

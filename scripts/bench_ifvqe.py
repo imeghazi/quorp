@@ -13,7 +13,7 @@ import os
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sweep
+from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sharding, sweep
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import AerRunner
 
@@ -127,9 +127,9 @@ def main():
         cls=IterativeFVQE,
         axes={
             "encoding": {
-                "truncated_group": TruncatedGroupEncoding(args.size),
+                # "truncated_group": TruncatedGroupEncoding(args.size),
                 "miller": MillerEncoding(),
-                "lehmer": LehmerEncoding(),
+                # "lehmer": LehmerEncoding(),
             }
         },
         problem_wrapper_factory=lambda encoding: (
@@ -174,7 +174,10 @@ def main():
         run_tag=run_tag,
     )
 
-    benchmark.run(shard_id=shard_id, n_shards=n_shards)
+    all_items = benchmark.all_work_items()
+    work_items = sharding.by_instance(all_items, shard_id=shard_id, n_shards=n_shards)
+
+    benchmark.run(work_items=work_items, shard_id=shard_id, n_shards=n_shards)
 
 
 if __name__ == "__main__":
