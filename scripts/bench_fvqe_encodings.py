@@ -97,7 +97,7 @@ def main():
 
     slurm_id = os.environ.get("SLURM_ARRAY_JOB_ID") or None
     ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
-    run_tag = f"{ts}-{slurm_id}" if slurm_id else f"{ts}"
+    run_tag = f"{slurm_id}" if slurm_id else f"{ts}"
     experiments_name = f"tsp_n{args.size}"
 
     print("\n[TSP Benchmark]")

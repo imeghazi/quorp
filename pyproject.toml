@@ -18,7 +18,7 @@ dependencies = [
     "numpy",
     "polars",
     "platformdirs",
-    "pyfwht>=2.0.1",
+    #"pyfwht>=2.0.1",
 ]
 
 [project.optional-dependencies]
