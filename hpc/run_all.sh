@@ -1,9 +1,9 @@
 #!/bin/bash
-# Usage: CONFIG=config/tsp_n16.sh ./run_all.sh
+# Usage: CONFIG=path/to/config.sh ./hpc/run_all.sh
 
 set -euo pipefail
 
-CONFIG=${CONFIG:-config/tsp_n16.sh}
+CONFIG=${CONFIG:-hpc/config/tsp_n16.sh}
 source $CONFIG
 
 mkdir -p logs
@@ -28,9 +28,9 @@ ARRAY_JOB_ID=$(sbatch --parsable \
 echo "Array job: $ARRAY_JOB_ID (config: $CONFIG)"
 echo "Waiting for all shards to complete..."
 
-srun --dependency=afterok:$ARRAY_JOB_ID --partition=$PARTITION --account=$ACCOUNT true
+# srun --dependency=afterok:$ARRAY_JOB_ID --partition=$PARTITION --account=$ACCOUNT true
 
-EXP_DIR=./experiments/${ARRAY_JOB_ID}_tsp_n${SIZE}
+# EXP_DIR=./experiments/${ARRAY_JOB_ID}
 
-echo "All shards done, merging..."
-uv run scripts/merge_tsp.py --run-id $ARRAY_JOB_ID --output-dir $EXP_DIR --delete-shards
+# echo "All shards done, merging..."
+# uv run scripts/merge_tsp.py --run-id $ARRAY_JOB_ID --output-dir $EXP_DIR --delete-shards

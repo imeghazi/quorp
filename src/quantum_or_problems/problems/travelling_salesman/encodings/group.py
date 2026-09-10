@@ -231,7 +231,7 @@ class GroupEncoding(TSPEncoding):
         line_perm = self._col.coset_unrank(line_result).array_form
 
         col_perm = self._row_arrays[col_result]
-        # a checker pour 3 termes si ça fonctionne toujours lors de la génératilisation
+        # a checker pour 3 termes si ça fonctionne toujours lors de la généralisation
         return col_perm[line_perm].tolist()
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:

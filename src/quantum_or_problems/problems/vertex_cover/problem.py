@@ -22,13 +22,14 @@ Oracle structure:
 """
 
 import math
-from quantum_or_lib.core.problem import QuantumOptimizationProblem
-from quantum_or_lib.core.mixins.grover import GroverMixin
-from quantum_or_lib.core.mixins.ilp import ILPMixin
-from quantum_or_lib.core.circuit import QCircuit
-from quantum_or_lib.primitives.encodings import encode
+
 from quantum_or_lib.arithmetic.comparators import apply_leq
 from quantum_or_lib.arithmetic.counting import apply_popcount, apply_un_popcount
+from quantum_or_lib.core.circuit import QCircuit
+from quantum_or_lib.core.mixins.grover import GroverMixin
+from quantum_or_lib.core.mixins.ilp import ILPMixin
+from quantum_or_lib.core.problem import QuantumOptimizationProblem
+from quantum_or_lib.primitives.encodings import encode
 
 
 class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
@@ -293,6 +294,6 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
 
     def solve_exactly():
         pass
-    
+
     def draw_solution():
         pass

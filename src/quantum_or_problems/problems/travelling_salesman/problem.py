@@ -10,15 +10,15 @@ Exact solver uses python_tsp (dynamic programming) as ground truth.
 """
 
 import os
-import numpy as np
-import networkx as nx
 from typing import Optional
 
-from quantum_or_lib.core.problem import QuantumOptimizationProblem
+import networkx as nx
+import numpy as np
+from quantum_or_lib.converters.ising import ising_to_pauli_strings, qubo_to_ising
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
 from quantum_or_lib.core.mixins.ilp import ILPMixin
 from quantum_or_lib.core.mixins.qaoa import QAOAMixin
-from quantum_or_lib.converters.ising import ising_to_pauli_strings, qubo_to_ising
+from quantum_or_lib.core.problem import QuantumOptimizationProblem
 
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
@@ -40,6 +40,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         distance_matrix: np.ndarray,
         encoding: TSPEncoding = None,
         name: str = "TSP",
+        instance_id: str | None = None,
     ):
         """
         Args:
@@ -61,7 +62,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         if n < 3:
             raise ValueError(f"TSP requires at least 3 cities, got {n}.")
 
-        super().__init__(name=f"TSP-{encoding.name}")
+        super().__init__(name=f"TSP-{encoding.name}", instance_id=instance_id)
         self.distance_matrix = distance_matrix
         self.n_cities = n
         self.encoding = encoding or OneHotEncoding()
@@ -395,7 +396,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         n_cities: int,
         min_coord: int = 0,
         max_coord: int = 50,
-        seed: int = None,
+        seed: int | None = None,
         encoding: TSPEncoding = None,
     ) -> "TSPProblem":
         """
@@ -436,16 +437,16 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             distance_matrix=distance,
             encoding=encoding,
             name=f"TSP-{n_cities}",
+            instance_id=f"random_n{n_cities}_seed{seed}",
         )
         instance._coords = coords  # store for visualisation
-        instance._source_id = f"random_n{n_cities}_seed{seed}"
         return instance
 
     @classmethod
     def from_file(
         cls,
         filepath: str,
-        format: str = None,
+        format: str | None = None,
         encoding: TSPEncoding = None,
     ) -> "TSPProblem":
         """
@@ -482,7 +483,6 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
                 f"Unsupported format: '{format}'. Choose 'tsplib' or 'json'."
             )
 
-        instance._source_file = filepath
         return instance
 
     @classmethod
@@ -501,7 +501,12 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             for j in range(n):
                 distance[i][j] = problem.wfunc(i + 1, j + 1)
         name = problem.name or os.path.basename(filepath)
-        return cls(distance_matrix=distance, encoding=encoding, name=name)
+        return cls(
+            distance_matrix=distance,
+            encoding=encoding,
+            name=name,
+            instance_id=os.path.basename(name),
+        )
 
     @classmethod
     def _from_json(cls, filepath, encoding):
@@ -511,13 +516,18 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             data = json.load(f)
         distance = np.array(data["distance_matrix"])
         name = data.get("name", "TSP")
-        return cls(distance_matrix=distance, encoding=encoding, name=name)
+        return cls(
+            distance_matrix=distance,
+            encoding=encoding,
+            name=name,
+            instance_id=os.path.basename(name),
+        )
 
     @classmethod
     def from_directory(
         cls,
         dirpath: str,
-        format: str = None,
+        format: str | None = None,
         encoding: TSPEncoding = None,
     ) -> list:
         """
@@ -539,7 +549,12 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             if os.path.isfile(filepath):
                 try:
                     instances.append(
-                        cls.from_file(filepath, format=format, encoding=encoding)
+                        cls.from_file(
+                            filepath,
+                            format=format,
+                            encoding=encoding,
+                            instance_id=os.path.basename(filename),
+                        )
                     )
                 except Exception:
                     pass
@@ -568,7 +583,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         self,
         tour: list,
         filepath: str = "./img/tsp_solution.png",
-        optimal_tour: list = None,
+        optimal_tour: list | None = None,
     ):
         """
         Draws the TSP graph with the solution tour highlighted.

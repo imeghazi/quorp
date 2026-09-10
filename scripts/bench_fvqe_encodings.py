@@ -1,15 +1,16 @@
 """
-scripts/benchmark_tsp.py
+scripts/bench_fvqe_encoding.py
 
 Benchmark FVQE on TSP across multiple encodings and random instances.
-Produces per-encoding Parquet files and a unified stats CSV.
+Produces raw run records (Parquet by default) — computing derived stats
+(gaps, success rates, etc.) from the output is left to the caller.
 
 Usage:
-    python scripts/benchmark_tsp.py --size 4 --instances 10 --runs 5 --iters 50
-    python scripts/benchmark_tsp.py --size 4 --instances 5 --runs 3 --iters 30 --output verbose
+    python scripts/bench_fvqe_encoding.py --size 4 --instances 10 --runs 5 --iters 50
+    python scripts/bench_fvqe_encoding.py --size 4 --instances 5 --runs 3 --iters 30 --output verbose
 
     # Benchmark only specific encodings
-    python scripts/benchmark_tsp.py --size 4 --instances 5 --runs 3 --iters 30 --encodings lehmer gray_trotter
+    python scripts/bench_fvqe_encoding.py --size 4 --instances 5 --runs 3 --iters 30 --encodings lehmer gray_trotter
 """
 
 import argparse
@@ -17,7 +18,7 @@ import os
 from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
-from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sweep
+from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sharding, sweep
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import AerRunner
 
@@ -41,7 +42,7 @@ def parse_args():
         "--size", type=int, default=4, help="Number of cities (default: 4)."
     )
     parser.add_argument(
-        "--instances",
+        "--num-instances",
         type=int,
         default=20,
         help="Number of random instances per encoding (default: 10).",
@@ -93,6 +94,7 @@ def main():
 
     shard_id = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
     n_shards = int(os.environ.get("SLURM_ARRAY_TASK_COUNT", 1))
+
     slurm_id = os.environ.get("SLURM_ARRAY_JOB_ID") or None
     ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
     run_tag = f"{slurm_id}-{ts}" if slurm_id else f"{ts}"
@@ -113,14 +115,14 @@ def main():
         axes={
             "encoding": {
                 "lehmer": LehmerEncoding(),
-                "gray_trotter": GrayTrotterEncoding(),
-                "group": GroupEncoding(args.size),
+                #    "gray_trotter": GrayTrotterEncoding(),
+                #    "group": GroupEncoding(args.size),
                 "miller": MillerEncoding(),
             },
             "ansatz": {
                 "noCX": None,
-                "1CX": one_layer_brickwork_ansatz,
-                "2CX": two_layer_brickwork_ansatz,
+                #    "1CX": one_layer_brickwork_ansatz,
+                #    "2CX": two_layer_brickwork_ansatz,
             },
         },
         problem_wrapper_factory=lambda encoding: (
@@ -142,17 +144,17 @@ def main():
         ),
         algorithms=algorithms,
         runner=runner,
-        instance_params=[{"seed": i} for i in range(args.instances)],
+        instance_params=[{"seed": i} for i in range(args.num_instances)],
         n_runs_per_instance=args.runs,
         include_ilp=True,
         metrics=MetricsConfig(
+            num_circuit_executions=True,
+            optimal_cost=True,
+            final_params=True,
+            final_counts=True,
             energy_history=True,
             best_cost_history=True,
-            n_circuit_executions=True,
-            counts_history=True,
-            optimal_cost=True,
-            counts=True,
-            optimal_params=True,
+            counts_history=False,
         ),
         output_dir=args.output_dir,
         output_level=level,
@@ -160,17 +162,15 @@ def main():
         run_tag=run_tag,
     )
 
-    benchmark.run(shard_id=shard_id, n_shards=n_shards)
+    # Sharding is external to Benchmark: build the full work plan, then
+    # split it (by whole instance, so ILP ground truth is never recomputed
+    # across shards) before handing the slice to run(). With n_shards=1
+    # (no SLURM array), by_instance(shard_id=0, n_shards=1) just returns
+    # everything, so this path also covers the plain single-process case.
+    all_items = benchmark.all_work_items()
+    work_items = sharding.by_instance(all_items, shard_id=shard_id, n_shards=n_shards)
 
-    # print("\n[Computing unified stats...]")
-
-    # stats = BenchmarkStats(df)
-    # stats.compute_all(threshold=0.90)
-    # stats.summary()
-
-    # # Export
-    # stats_path = os.path.join(args.output_dir, f"{ts}-{experiments_name}-stats.csv")
-    # stats.to_csv(stats_path, aggregated=True)
+    benchmark.run(work_items=work_items, shard_id=shard_id, n_shards=n_shards)
 
 
 if __name__ == "__main__":
