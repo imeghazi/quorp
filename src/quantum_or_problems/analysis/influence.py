@@ -64,6 +64,45 @@ def analyze_function(encoding, n_cities, problem):
     return local_influences, normalized_weights, total_influence
 
 
+def label_to_sign(label: str):
+    """Binary char string -> tuple in {1,-1}^n. '0' -> +1, '1' -> -1."""
+    return tuple(1 if ch == "0" else -1 for ch in label)
+
+def estimate_total_influence(f, num_qubit, n_cities, eps=0.1, delta=0.01, seed=None):
+    """
+    Empirical-mean Monte-Carlo estimator of total influence I[f] for a
+    REAL-VALUED function f : {-1,1}^n -> R  (O'Donnell Def 2.17 / 2.27).
+
+    Identity (Thm 2.20 summed over i, averaged over i):
+        E_{i ~ [n], x ~ cube}[ (D_i f(x))^2 ] = I[f] / n.
+
+    Input:
+        f  : callable on tuples in {1,-1}^num_qubit, real output
+
+    Returns (I_hat, half_width, per_coordinate_estimates).
+    """
+    rng = np.random.default_rng(seed)
+    L = 2 * math.sqrt(n_cities) + 2
+    N = int(np.ceil(L / (delta**2)))
+
+    print(N)
+    inf_sum, inf_cnt = np.zeros(num_qubit), np.zeros(num_qubit)
+
+    for _ in range(N):
+
+        x = tuple(1 - 2 * b for b in rng.integers(0, 2, size=num_qubit))
+        i = int(rng.integers(num_qubit))
+        up = x[:i] + (1,) + x[i + 1:]
+        dn = x[:i] + (-1,) + x[i + 1:]
+        z = ((f(up) - f(dn)) / 2.0) ** 2            # in [0, L^2]
+        inf_sum[i] += z
+        inf_cnt[i] += 1
+
+    I_hat = num_qubit * float(inf_sum.sum() / float(N))            # unbiased: n * E[Z]
+    half_width = delta
+    infs = inf_sum / np.maximum(inf_cnt, 1.0)       # per-coordinate Inf_i estimates
+    return I_hat, half_width, infs
+
 # ==========================================
 # Plotting Functions
 # ==========================================
