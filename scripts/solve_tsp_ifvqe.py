@@ -81,6 +81,8 @@ def main():
             n_cities=n_cities,
             encoding=encoding,
             seed=args.seed,
+            min_coord=0,
+            max_coord=1,
         )
         print(f"Generated: {n_cities}-city random instance (seed={args.seed})")
 

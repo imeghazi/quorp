@@ -418,7 +418,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             raise ValueError(f"TSP requires at least 3 cities, got {n_cities}.")
 
         rng = np.random.default_rng(seed)
-        coords = rng.integers(min_coord, max_coord, size=(n_cities, 2))
+        coords = rng.uniform(min_coord, max_coord, size=(n_cities, 2))
 
         distance = np.zeros((n_cities, n_cities), dtype=float)
         for i in range(n_cities):
