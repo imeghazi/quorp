@@ -1,4 +1,5 @@
 import argparse
+import math
 import os
 
 import matplotlib.pyplot as plt
@@ -20,40 +21,50 @@ from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
 ENCODINGS = {
     # "one_hot": OneHotEncoding,
-    "lehmer": LehmerEncoding,
-    "gray_trotter": GrayTrotterEncoding,
+    # "lehmer": LehmerEncoding,
+    # "gray_trotter": GrayTrotterEncoding,
     # "group": GroupEncoding,
     "miller": MillerEncoding,
-    # "truncated": TruncatedGroupEncoding,
+    "truncated": TruncatedGroupEncoding,
     "random_tsp": RandomTSP,
 }
 
 
-def analyze_function(encoding, n_cities, problem):
-    """Computes local influences, normalized Fourier weights, and total influence."""
-    num_q = encoding.num_qubits(n_cities)
-    evaluations = np.zeros(2**num_q)
+def label_to_sign(label: str):
+    """Binary char string -> tuple in {1,-1}^n. '0' -> +1, '1' -> -1."""
+    return tuple(1 if ch == "0" else -1 for ch in label)
 
-    for k in range(2**num_q):
-        x_str = f"{k:0{num_q}b}"[::-1]
+
+def sign_to_label(sign: str):
+    """Binary char string -> tuple in {1,-1}^n. '0' -> +1, '1' -> -1."""
+    return "".join("0" if sign[i] == 1 else "1" for i in range(len(sign)))
+
+
+def compute_total_influence(encoding, n_cities, problem):
+    """Computes local influences, normalized Fourier weights, and total influence."""
+    num_qubit = encoding.num_qubits(n_cities)
+    evaluations = np.zeros(2**num_qubit)
+
+    for k in range(2**num_qubit):
+        x_str = f"{k:0{num_qubit}b}"[::-1]
         decoded = encoding.decode(x_str, n_cities)
         evaluations[k] = problem.cost(decoded)
 
-    fourier_coeffs = fwht.fwht(evaluations) / (2**num_q)
+    fourier_coeffs = fwht.fwht(evaluations) / (2**num_qubit)
 
-    local_influences = np.zeros(num_q)
-    weights_by_degree = np.zeros(num_q + 1)
+    local_influences = np.zeros(num_qubit)
+    weights_by_degree = np.zeros(num_qubit + 1)
 
     for k, coef in enumerate(fourier_coeffs):
         coef_sq = coef**2
         degree = k.bit_count()
         weights_by_degree[degree] += coef_sq
 
-        for i in range(num_q):
+        for i in range(num_qubit):
             if k & (1 << i):
                 local_influences[i] += coef_sq
 
-    total_influence = sum(d * weights_by_degree[d] for d in range(num_q + 1))
+    total_influence = sum(d * weights_by_degree[d] for d in range(num_qubit + 1))
 
     total_variance = np.sum(weights_by_degree[1:])
     if total_variance > 0:
@@ -64,11 +75,9 @@ def analyze_function(encoding, n_cities, problem):
     return local_influences, normalized_weights, total_influence
 
 
-def label_to_sign(label: str):
-    """Binary char string -> tuple in {1,-1}^n. '0' -> +1, '1' -> -1."""
-    return tuple(1 if ch == "0" else -1 for ch in label)
-
-def estimate_total_influence(f, num_qubit, n_cities, eps=0.1, delta=0.01, seed=None):
+def estimate_total_influence(
+    encoding, n_cities, problem, eps=0.1, delta=0.01, seed=None
+):
     """
     Empirical-mean Monte-Carlo estimator of total influence I[f] for a
     REAL-VALUED function f : {-1,1}^n -> R  (O'Donnell Def 2.17 / 2.27).
@@ -81,27 +90,36 @@ def estimate_total_influence(f, num_qubit, n_cities, eps=0.1, delta=0.01, seed=N
 
     Returns (I_hat, half_width, per_coordinate_estimates).
     """
+    num_qubit = encoding.num_qubits(n_cities)
     rng = np.random.default_rng(seed)
     L = 2 * math.sqrt(n_cities) + 2
     N = int(np.ceil(L / (delta**2)))
 
-    print(N)
     inf_sum, inf_cnt = np.zeros(num_qubit), np.zeros(num_qubit)
 
     for _ in range(N):
-
         x = tuple(1 - 2 * b for b in rng.integers(0, 2, size=num_qubit))
         i = int(rng.integers(num_qubit))
-        up = x[:i] + (1,) + x[i + 1:]
-        dn = x[:i] + (-1,) + x[i + 1:]
-        z = ((f(up) - f(dn)) / 2.0) ** 2            # in [0, L^2]
+        up = x[:i] + (1,) + x[i + 1 :]
+        dn = x[:i] + (-1,) + x[i + 1 :]
+
+        z = (
+            (
+                problem.cost(encoding.decode(sign_to_label(up), n_cities))
+                - problem.cost(encoding.decode(sign_to_label(dn), n_cities))
+            )
+            / 2.0
+        ) ** 2  # in [0, L^2]
         inf_sum[i] += z
         inf_cnt[i] += 1
 
-    I_hat = num_qubit * float(inf_sum.sum() / float(N))            # unbiased: n * E[Z]
-    half_width = delta
-    infs = inf_sum / np.maximum(inf_cnt, 1.0)       # per-coordinate Inf_i estimates
-    return I_hat, half_width, infs
+    total_influence = num_qubit * float(inf_sum.sum() / float(N))  # unbiased: n * E[Z]
+    half_width = delta / 2
+    local_influences = inf_sum / np.maximum(
+        inf_cnt, 1.0
+    )  # per-coordinate Inf_i estimates
+    return local_influences, total_influence, half_width
+
 
 # ==========================================
 # Plotting Functions
@@ -239,6 +257,11 @@ if __name__ == "__main__":
                 name: np.zeros(enc.num_qubits(n_cities))
                 for name, enc in active_encoding.items()
             }
+            sum_total_inf_estimated = {name: 0.0 for name in active_encoding}
+            sum_local_inf_estimated = {
+                name: np.zeros(enc.num_qubits(n_cities))
+                for name, enc in active_encoding.items()
+            }
             sum_weights = {
                 name: np.zeros(enc.num_qubits(n_cities) + 1)
                 for name, enc in active_encoding.items()
@@ -251,15 +274,24 @@ if __name__ == "__main__":
                 )
 
                 for name, enc in active_encoding.items():
-                    loc_inf, weights, tot_inf = analyze_function(enc, n_cities, problem)
+                    loc_inf, weights, tot_inf = compute_total_influence(
+                        enc, n_cities, problem
+                    )
+                    loc_inf_estimated, tot_inf_estimated, half_width = (
+                        estimate_total_influence(enc, n_cities, problem)
+                    )
                     sum_total_inf[name] += tot_inf
                     sum_local_inf[name] += loc_inf
+                    sum_total_inf_estimated[name] += tot_inf_estimated
+                    sum_local_inf_estimated[name] += loc_inf_estimated
                     sum_weights[name] += weights
                     pbar.update(1)
 
             for name, enc in active_encoding.items():
                 avg_total = sum_total_inf[name] / n_instances
                 avg_local = sum_local_inf[name] / n_instances
+                avg_total_estimated = sum_total_inf_estimated[name] / n_instances
+                avg_local_estimated = sum_local_inf_estimated[name] / n_instances
                 avg_weights = sum_weights[name] / n_instances
 
                 global_records.append(
@@ -267,6 +299,7 @@ if __name__ == "__main__":
                         "encoding": name,
                         "n_cities": n_cities,
                         "total_influence": avg_total,
+                        "total_influence_estimated": avg_total_estimated,
                     }
                 )
 
@@ -277,6 +310,7 @@ if __name__ == "__main__":
                             "n_cities": n_cities,
                             "qubit_index": i,
                             "local_influence": val,
+                            "local_infleunce": avg_local_estimated[i],
                         }
                     )
 
