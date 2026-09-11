@@ -14,5 +14,4 @@ img/*
 !/img/.gitkeep
 .python-version
 
-data/in
-data/out
+data/*

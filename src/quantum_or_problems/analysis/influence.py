@@ -26,7 +26,7 @@ ENCODINGS = {
     # "group": GroupEncoding,
     "miller": MillerEncoding,
     "truncated": TruncatedGroupEncoding,
-    "random_tsp": RandomTSP,
+    # "random_tsp": RandomTSP,
 }
 
 
@@ -252,25 +252,34 @@ if __name__ == "__main__":
                 else:
                     active_encoding[k] = v()
 
-            sum_total_inf = {name: 0.0 for name in active_encoding}
-            sum_local_inf = {
-                name: np.zeros(enc.num_qubits(n_cities))
+            sum_total_inf_exact = {f"{name}_exact": 0.0 for name in active_encoding}
+            sum_local_inf_exact = {
+                f"{name}_exact": np.zeros(enc.num_qubits(n_cities))
                 for name, enc in active_encoding.items()
             }
-            sum_total_inf_estimated = {name: 0.0 for name in active_encoding}
+            sum_total_inf_estimated = {
+                f"{name}_estimated": 0.0 for name in active_encoding
+            }
             sum_local_inf_estimated = {
-                name: np.zeros(enc.num_qubits(n_cities))
+                f"{name}_estimated": np.zeros(enc.num_qubits(n_cities))
                 for name, enc in active_encoding.items()
             }
+            sum_total_inf = sum_total_inf_exact | sum_total_inf_estimated
+            sum_local_inf = sum_local_inf_exact | sum_local_inf_estimated
+
             sum_weights = {
-                name: np.zeros(enc.num_qubits(n_cities) + 1)
+                f"{name}_exact": np.zeros(enc.num_qubits(n_cities) + 1)
                 for name, enc in active_encoding.items()
             }
 
             for instance_idx in range(n_instances):
                 current_seed = base_seed + instance_idx
                 problem = TSPProblem.generate_instance(
-                    n_cities=n_cities, encoding=LehmerEncoding, seed=current_seed
+                    n_cities=n_cities,
+                    encoding=LehmerEncoding,
+                    seed=current_seed,
+                    min_coord=0,
+                    max_coord=1,
                 )
 
                 for name, enc in active_encoding.items():
@@ -280,47 +289,65 @@ if __name__ == "__main__":
                     loc_inf_estimated, tot_inf_estimated, half_width = (
                         estimate_total_influence(enc, n_cities, problem)
                     )
-                    sum_total_inf[name] += tot_inf
-                    sum_local_inf[name] += loc_inf
-                    sum_total_inf_estimated[name] += tot_inf_estimated
-                    sum_local_inf_estimated[name] += loc_inf_estimated
-                    sum_weights[name] += weights
+                    sum_total_inf[f"{name}_exact"] += tot_inf
+                    sum_local_inf[f"{name}_exact"] += loc_inf
+                    sum_total_inf_estimated[f"{name}_estimated"] += tot_inf_estimated
+                    sum_local_inf_estimated[f"{name}_estimated"] += loc_inf_estimated
+                    sum_weights[f"{name}_exact"] += weights
                     pbar.update(1)
 
             for name, enc in active_encoding.items():
-                avg_total = sum_total_inf[name] / n_instances
-                avg_local = sum_local_inf[name] / n_instances
-                avg_total_estimated = sum_total_inf_estimated[name] / n_instances
-                avg_local_estimated = sum_local_inf_estimated[name] / n_instances
-                avg_weights = sum_weights[name] / n_instances
+                avg_total = sum_total_inf[f"{name}_exact"] / n_instances
+                avg_local = sum_local_inf[f"{name}_exact"] / n_instances
+                avg_weights = sum_weights[f"{name}_exact"] / n_instances
 
                 global_records.append(
                     {
-                        "encoding": name,
+                        "encoding": f"{name}_exact",
                         "n_cities": n_cities,
                         "total_influence": avg_total,
-                        "total_influence_estimated": avg_total_estimated,
                     }
                 )
 
                 for i, val in enumerate(avg_local):
                     local_records.append(
                         {
-                            "encoding": name,
+                            "encoding": f"{name}_exact",
                             "n_cities": n_cities,
                             "qubit_index": i,
                             "local_influence": val,
-                            "local_infleunce": avg_local_estimated[i],
                         }
                     )
 
                 for d, val in enumerate(avg_weights):
                     spectral_records.append(
                         {
-                            "encoding": name,
+                            "encoding": f"{name}_exact",
                             "n_cities": n_cities,
                             "degree": d,
                             "weight": val,
+                        }
+                    )
+
+            for name, enc in active_encoding.items():
+                avg_total = sum_total_inf[f"{name}_estimated"] / n_instances
+                avg_local = sum_local_inf[f"{name}_estimated"] / n_instances
+
+                global_records.append(
+                    {
+                        "encoding": f"{name}_estimated",
+                        "n_cities": n_cities,
+                        "total_influence": avg_total,
+                    }
+                )
+
+                for i, val in enumerate(avg_local):
+                    local_records.append(
+                        {
+                            "encoding": f"{name}_estimated",
+                            "n_cities": n_cities,
+                            "qubit_index": i,
+                            "local_influence": val,
                         }
                     )
 
