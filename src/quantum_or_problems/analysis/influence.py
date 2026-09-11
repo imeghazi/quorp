@@ -76,7 +76,7 @@ def compute_total_influence(encoding, n_cities, problem):
 
 
 def estimate_total_influence(
-    encoding, n_cities, problem, eps=0.1, delta=0.01, seed=None
+    encoding, n_cities, problem, delta=0.01, seed=None
 ):
     """
     Empirical-mean Monte-Carlo estimator of total influence I[f] for a
@@ -126,12 +126,12 @@ def estimate_total_influence(
 # ==========================================
 
 
-def plot_global_influence(df_global, save_path):
+def plot_global_influence(df_global, columns, save_path):
     """Plots the total influence vs number of cities."""
     plt.figure(figsize=(8, 5))
 
     pivot_df = df_global.pivot(
-        index="n_cities", columns="encoding", values="total_influence"
+        index="n_cities", columns="encoding", values=columns
     ).sort("n_cities")
 
     x = pivot_df["n_cities"].to_numpy()
@@ -270,7 +270,7 @@ if __name__ == "__main__":
             for instance_idx in range(n_instances):
                 current_seed = base_seed + instance_idx
                 problem = TSPProblem.generate_instance(
-                    n_cities=n_cities, encoding=LehmerEncoding, seed=current_seed
+                    n_cities=n_cities, encoding=LehmerEncoding, seed=current_seed, min_coord=0,max_coord=1
                 )
 
                 for name, enc in active_encoding.items():
@@ -310,7 +310,7 @@ if __name__ == "__main__":
                             "n_cities": n_cities,
                             "qubit_index": i,
                             "local_influence": val,
-                            "local_infleunce": avg_local_estimated[i],
+                            "local_influence_estimated": avg_local_estimated[i],
                         }
                     )
 
@@ -336,7 +336,8 @@ if __name__ == "__main__":
     df_spectral.write_parquet("./data/influence_spectral.parquet")
     print("\nData successfully exported to ./data/ (*.parquet)")
 
-    plot_global_influence(df_global, "./img/plot_global_influence.png")
+    plot_global_influence(df_global, "total_influence", "./img/plot_global_influence.png")
+    plot_global_influence(df_global, "total_influence_estimated", "./img/plot_global_influence_estiated.png")
 
     plot_grouped_bar(
         df=df_local,
@@ -360,5 +361,17 @@ if __name__ == "__main__":
         ylabel="Fraction of Variance",
         ylim=(0, 1.05),
     )
+
+    plot_grouped_bar(
+        df=df_local,
+        index_col="qubit_index",
+        value_col="local_influence_estimated",
+        target_n=max_size,
+        save_path=f"./img/plot_local_influence_estimated_{max_size}cities.png",
+        title=f"Average Local Influence_estimated ({max_size} cities)",
+        xlabel="Bit Coordinate ($i$)",
+        ylabel=r"Local Influence $I_i[f]$",
+    )
+
 
     print("Plots successfully saved to ./img/")
