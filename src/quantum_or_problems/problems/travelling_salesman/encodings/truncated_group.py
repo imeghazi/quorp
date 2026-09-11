@@ -21,6 +21,7 @@ from ._base import TSPEncoding
 # Format discovery — chunk widths and offsets derived from the group itself
 # ---------------------------------------------------------------------------
 
+
 def neib(group, ind):
     """Ranks of group elements that differ from element `ind` on exactly
     2 positions. Generates the n(n-1)/2 candidate transpositions of the
@@ -124,6 +125,7 @@ def generate_ranking_format(group, neighbors):
 # Generator construction — replaces the hard-coded generator tables
 # ---------------------------------------------------------------------------
 
+
 def make_col_generators(n: int) -> list[Permutation]:
     """Symmetry generators of a column of size n, in natural order:
     p0 = (1 2), then 4-block reversals starting at odd 1-indexed starts."""
@@ -170,6 +172,7 @@ def make_col_group(n: int) -> PermutationGroup:
 # Encoding
 # ---------------------------------------------------------------------------
 
+
 def _build_repr(n_bits: int, offset: int) -> dict[str, int]:
     """
     Build a Gray-code rank dict for `n_bits` bits, skipping `offset` entries.
@@ -203,13 +206,12 @@ class TruncatedGroupEncoding(TSPEncoding):
 
         # Derive chunk widths and offsets from the group structure.
         neighbors = neib(self._col, 0)
-        self._bit_format, self._offsets = generate_ranking_format(
-            self._col, neighbors
-        )
+        self._bit_format, self._offsets = generate_ranking_format(self._col, neighbors)
 
-        assert math.prod(
-            2**n - o for n, o in zip(self._bit_format, self._offsets)
-        ) == self._col.order(), "derived encoding does not cover the group exactly"
+        assert (
+            math.prod(2**n - o for n, o in zip(self._bit_format, self._offsets))
+            == self._col.order()
+        ), "derived encoding does not cover the group exactly"
 
         self._repr = [
             _build_repr(n, off) for n, off in zip(self._bit_format, self._offsets)
