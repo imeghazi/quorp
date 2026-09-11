@@ -26,20 +26,3 @@ ARRAY_JOB_ID=$(sbatch --parsable \
     hpc/slurm/submit.slurm)
 
 echo "Array job: $ARRAY_JOB_ID (config: $CONFIG, $N_SHARDS shards)"
-
-# EXP_DIR="./experiments/${ARRAY_JOB_ID}_tsp_n${SIZE}"
-
-# echo "Submitting merge job (waits for all shards via --dependency=afterok)..."
-
-# sbatch \
-#     --job-name="${JOB_NAME}_merge" \
-#     --output="logs/${JOB_NAME}_merge_%j.out" \
-#     --error="logs/${JOB_NAME}_merge_%j.err" \
-#     --time=00:30:00 \
-#     --partition="$PARTITION" \
-#     --account="$ACCOUNT" \
-#     --dependency=afterok:"$ARRAY_JOB_ID" \
-#     --export=ALL,RUN_TAG="$ARRAY_JOB_ID",EXPERIMENT_NAME="tsp_n${SIZE}",EXP_DIR="$EXP_DIR",N_SHARDS="$N_SHARDS" \
-#     hpc/slurm/merge.slurm
-
-# echo "Submitted. Merge will run automatically once all $N_SHARDS shards finish."

@@ -1,21 +1,21 @@
-"""Locality metrics for TSP encodings: do bitstrings close in Hamming
-distance decode to tours close in cost?"""
+"""
+scripts/locality.py
+
+Locality metrics for TSP encodings: do bitstrings close in Hamming
+distance decode to tours close in cost?
+
+Works directly on distance matrices (not TSPProblem instances) since
+locality_report evaluates cost() tens of thousands of times per instance —
+avoiding TSPProblem instantiation overhead per sample.
+"""
 
 from __future__ import annotations
-
-import re
 
 import numpy as np
 import polars as pl
 from scipy.stats import spearmanr
 
-
-def n_cities_from_instance_id(instance_id: str) -> int:
-    """'random_n16_seed0' -> 16"""
-    match = re.search(r"_n(\d+)_", instance_id)
-    if match is None:
-        raise ValueError(f"Cannot extract n_cities from instance_id={instance_id!r}")
-    return int(match.group(1))
+from quantum_or_problems.analysis.instance_id import n_cities_from_instance_id
 
 
 def tour_cost(tour: list[int], dist_matrix: np.ndarray) -> float:

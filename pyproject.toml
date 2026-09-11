@@ -18,7 +18,6 @@ dependencies = [
     "numpy",
     "polars",
     "platformdirs",
-    #"pyfwht>=2.0.1",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +43,8 @@ bayesian = ["quantum-or-lib[bayesian]"]
 scipy = ["quantum-or-lib[scipy]"]
 all-optimizers = ["quantum_or_lib[all-optimizers]"]
 
+#analyse
+influence = ["pyfwht>=2.0.1"]
 
 all = ["quantum-or-lib[all]","quantum-or-problems[vqa,qubo,tsp]"]
 

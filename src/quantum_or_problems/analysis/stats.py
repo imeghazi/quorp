@@ -1,21 +1,5 @@
 """
 quantum_or_lib/stats/stats.py
-
-Derived metrics and aggregations computed from raw benchmark data.
-
-Designed to run after a Benchmark. Reads the Parquet files produced by
-Benchmark.run() (Parquet is the only benchmark output format). All metrics
-that can be computed from stored raw data live here, not in Benchmark —
-pure functions on Polars DataFrames.
-
-Usage:
-
-    from quantum_or_lib.stats import stats
-
-    df = stats.load_parquet("./experiments/runs.parquet")
-    df = stats.compute_all(df, threshold=0.95)
-    agg = stats.aggregate(df)
-    stats.print_summary(agg)
 """
 
 import json
@@ -23,72 +7,61 @@ import json
 import numpy as np
 import polars as pl
 
-# ------------------------------------------------------------------
-# Loading
-# ------------------------------------------------------------------
 
-
-def load_parquet(path: str) -> pl.DataFrame:
-    """Loads raw benchmark data from a Parquet file and unpacks histories."""
-    return unpack_histories(pl.read_parquet(path))
-
-
-# ------------------------------------------------------------------
-# Histories unpacking
-# ------------------------------------------------------------------
-
-
-def unpack_histories(df: pl.DataFrame) -> pl.DataFrame:
+def add_convergence_metrics(
+    df: pl.DataFrame, threshold_ratio: float = 1.05
+) -> pl.DataFrame:
     """
-    Decodes the `histories` JSON column (one blob per run, as written by
-    Benchmark — see quantum_or_lib.benchmarking._record) into flat list
-    columns: energy_history, best_cost_history, counts_history,
-    n_circuit_executions_history. Missing keys become null columns.
-    No-op if `histories` is absent.
+    Adds per-run convergence metrics derived from best_cost_history and
+    energy_history.
+
+    Added columns:
+        approx_ratio:       best_cost / optimal_cost.
+        n_iterations:        length of best_cost_history.
+        iter_to_threshold:    first iteration where the running minimum of
+                             best_cost_history <= threshold_ratio * optimal_cost,
+                             or null if never reached.
+        early_roughness:      mean |Δenergy| over the first 20 iterations.
+        mean_roughness:        mean |Δenergy| over the whole run.
 
     Args:
-        df: raw run DataFrame.
+        df:              DataFrame from load_runs(), with best_cost_history,
+                        energy_history, best_cost, optimal_cost columns.
+        threshold_ratio: e.g. 1.05 means "within 5% of optimal".
 
     Returns:
-        DataFrame with histories unpacked into flat columns.
+        DataFrame with the metrics above added.
     """
-    if "histories" not in df.columns:
-        return df
-
-    def _decode(s):
-        return json.loads(s) if s else {}
-
-    decoded = [_decode(s) for s in df["histories"].to_list()]
-
-    out = df
-    for key in (
-        "energy_history",
-        "best_cost_history",
-        "n_circuit_executions_history",
-    ):
-        out = out.with_columns(
-            pl.Series(key, [d.get(key) for d in decoded], dtype=pl.List(pl.Float64))
-        )
-    # counts_history is a list of dicts per iteration — kept as JSON strings
-    # per iteration rather than typed, since dict shape can vary.
-    out = out.with_columns(
-        pl.Series(
-            "counts_history",
-            [
-                [json.dumps(c) for c in d.get("counts_history", [])] or None
-                if d.get("counts_history") is not None
-                else None
-                for d in decoded
-            ],
-            dtype=pl.List(pl.Utf8),
-        )
+    df = df.with_columns(
+        (pl.col("best_cost") / pl.col("optimal_cost")).alias("approx_ratio"),
+        pl.col("best_cost_history").list.len().alias("n_iterations"),
+        pl.col("best_cost_history")
+        .list.eval(pl.element().cum_min())
+        .alias("_running_min"),
+        pl.col("energy_history")
+        .list.eval(pl.element().diff().abs())
+        .alias("_energy_abs_diffs"),
     )
-    return out
 
+    df = df.with_columns(
+        pl.struct(["_running_min", "optimal_cost"])
+        .map_elements(
+            lambda s: next(
+                (
+                    i
+                    for i, c in enumerate(s["_running_min"])
+                    if c <= threshold_ratio * s["optimal_cost"]
+                ),
+                None,
+            ),
+            return_dtype=pl.Int64,
+        )
+        .alias("iter_to_threshold"),
+        pl.col("_energy_abs_diffs").list.head(20).list.mean().alias("early_roughness"),
+        pl.col("_energy_abs_diffs").list.mean().alias("mean_roughness"),
+    )
 
-# ------------------------------------------------------------------
-# Per-run metrics
-# ------------------------------------------------------------------
+    return df.drop("_running_min", "_energy_abs_diffs")
 
 
 def compute_approx_ratio(df: pl.DataFrame) -> pl.DataFrame:
@@ -412,6 +385,40 @@ def aggregate_by_experiment(aggregated: pl.DataFrame) -> pl.DataFrame:
             ]
 
     return aggregated.group_by(["config_id", "algorithm", "problem_name"]).agg(aggs)
+
+
+def aggregate_by_config(df: pl.DataFrame) -> pl.DataFrame:
+    """
+    One row per (encoding, n_cities, instance_id) — aggregates across the
+    n_runs_per_instance repeats. Requires add_convergence_metrics() to have
+    been applied first (uses approx_ratio, iter_to_threshold, roughness).
+
+    Args:
+        df: DataFrame from add_convergence_metrics().
+
+    Returns:
+        Aggregated DataFrame, sorted by (encoding, n_cities, instance_id).
+    """
+    return (
+        df.group_by(["encoding", "n_cities", "instance_id", "instance_seed"])
+        .agg(
+            pl.len().alias("n_runs"),
+            pl.col("best_cost").mean().alias("mean_best_cost"),
+            pl.col("best_cost").std().alias("std_best_cost"),
+            pl.col("approx_ratio").mean().alias("mean_approx_ratio"),
+            pl.col("approx_ratio").std().alias("std_approx_ratio"),
+            pl.col("iter_to_threshold").mean().alias("mean_iter_to_threshold"),
+            pl.col("iter_to_threshold")
+            .is_not_null()
+            .sum()
+            .alias("n_reached_threshold"),
+            pl.col("early_roughness").mean().alias("mean_early_roughness"),
+            pl.col("early_roughness").std().alias("std_early_roughness"),
+            pl.col("mean_roughness").mean().alias("mean_mean_roughness"),
+            pl.col("n_circuit_executions").mean().alias("mean_circuit_executions"),
+        )
+        .sort(["encoding", "n_cities", "instance_id"])
+    )
 
 
 # ------------------------------------------------------------------

@@ -10,7 +10,6 @@ Exact solver uses python_tsp (dynamic programming) as ground truth.
 """
 
 import os
-from typing import Optional
 
 import networkx as nx
 import numpy as np
@@ -181,7 +180,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
     #####################################################################################
     # Classical cost and decode
 
-    def cost(self, tour: list) -> int:
+    def cost(self, tour: list) -> float:
         """
         Computes the total tour cost (sum of edge weights).
 
@@ -199,9 +198,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         total = 0
         for i in range(self.n_cities):
             total += self.distance_matrix[tour[i]][tour[(i + 1) % self.n_cities]]
-        return int(total)
+        return total
 
-    def decode(self, bitstring: str) -> Optional[list]:
+    def decode(self, bitstring: str) -> list | None:
         """
         Decodes a bitstring to a tour using the current encoding.
 
@@ -239,11 +238,11 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
         return True
 
-    def _penalty(self) -> int:
+    def _penalty(self) -> float:
         """Large penalty cost for invalid tours."""
-        return int((self.n_cities + 1) * np.max(self.distance_matrix))
+        return (self.n_cities + 1) * np.max(self.distance_matrix)
 
-    def tour_gap(self, tour: list, optimal_cost: int) -> float:
+    def tour_gap(self, tour: list, optimal_cost: float) -> float:
         """
         Computes the optimality gap in percent.
 
@@ -288,11 +287,11 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         elapsed = time.time() - start
 
         print(f"Optimal tour : {list(tour)}")
-        print(f"Optimal cost : {int(cost)}  ({elapsed:.3f}s)")
+        print(f"Optimal cost : {round(float(cost), 2)}  ({elapsed:.3f}s)")
 
         return {
             "tour": list(tour),
-            "cost": int(cost),
+            "cost": float(cost),
             "solve_time": elapsed,
             "is_optimal": True,
         }
@@ -347,7 +346,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
         return {
             "tour": raw_result["decoded"],
-            "cost": int(raw_result.get("objective", raw_result.get("cost", 0))),
+            "cost": raw_result.get("objective", raw_result.get("cost", 0)),
             "solve_time": raw_result.get("time", raw_result.get("solve_time", 0.0)),
             "is_optimal": raw_result["is_opt"],
         }
@@ -394,8 +393,8 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
     def generate_instance(
         cls,
         n_cities: int,
-        min_coord: int = 0,
-        max_coord: int = 50,
+        min_coord: float = 0,
+        max_coord: float = 50,
         seed: int | None = None,
         encoding: TSPEncoding = None,
     ) -> "TSPProblem":
@@ -421,14 +420,12 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         rng = np.random.default_rng(seed)
         coords = rng.integers(min_coord, max_coord, size=(n_cities, 2))
 
-        distance = np.zeros((n_cities, n_cities), dtype=int)
+        distance = np.zeros((n_cities, n_cities), dtype=float)
         for i in range(n_cities):
             for j in range(i + 1, n_cities):
-                d = int(
-                    np.sqrt(
-                        (coords[i][0] - coords[j][0]) ** 2
-                        + (coords[i][1] - coords[j][1]) ** 2
-                    )
+                d = np.sqrt(
+                    (coords[i][0] - coords[j][0]) ** 2
+                    + (coords[i][1] - coords[j][1]) ** 2
                 )
                 distance[i][j] = d
                 distance[j][i] = d
@@ -496,7 +493,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             )
         problem = tsplib95.load(filepath)
         n = problem.dimension
-        distance = np.zeros((n, n), dtype=int)
+        distance = np.zeros((n, n), dtype=float)
         for i in range(n):
             for j in range(n):
                 distance[i][j] = problem.wfunc(i + 1, j + 1)

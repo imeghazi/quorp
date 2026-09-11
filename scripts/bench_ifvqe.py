@@ -127,9 +127,9 @@ def main():
         cls=IterativeFVQE,
         axes={
             "encoding": {
-                # "truncated_group": TruncatedGroupEncoding(args.size),
+                "truncated_group": TruncatedGroupEncoding(args.size),
                 "miller": MillerEncoding(),
-                # "lehmer": LehmerEncoding(),
+                "lehmer": LehmerEncoding(),
             }
         },
         problem_wrapper_factory=lambda encoding: (
