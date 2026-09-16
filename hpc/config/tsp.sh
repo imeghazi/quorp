@@ -2,13 +2,13 @@
 # Une seule taille : SIZES=16
 # Plusieurs tailles : liste  -> SIZES="8 12 16"
 #                     range  -> SIZES=$(seq 8 4 20)   # 8 12 16 20
-SIZES="16"
-INSTANCES=30
+SIZES=$(seq 4 2 100)
+INSTANCES=20
 RUNS=1
-ITERS=1000
-SHOTS=100
-ROUNDS=10
-TOL=1
+ITERS=2000
+SHOTS=200
+ROUNDS=25
+TOL=0.001
 PATIENCE=25
 
 # Paramètres SLURM

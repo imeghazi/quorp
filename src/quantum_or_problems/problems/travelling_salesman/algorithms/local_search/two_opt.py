@@ -66,7 +66,7 @@ def best_improving_2opt_move_by_avg_gain(
 
     best_move = max(expectation_value_per_move)
 
-    if best_move <= 0:
+    if expectation_value_per_move[best_move] <= 0:
         return None
 
     i, j = best_move
