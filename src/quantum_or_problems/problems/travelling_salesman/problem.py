@@ -301,41 +301,41 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Builds and returns the ILP model for the TSP problem
         using the Miller-Tucker-Zemlin (MTZ) formulation.
         """
-        import pulp
+        import pyomo.environ as pyo
 
         n = len(self.distance_matrix)
         nodes = list(range(n))
 
-        prob = pulp.LpProblem("TSP_Model", pulp.LpMinimize)
+        model = pyo.ConcreteModel("TSP_Model")
 
-        x = pulp.LpVariable.dicts("x", (nodes, nodes), cat=pulp.LpBinary)
-        u = pulp.LpVariable.dicts(
-            "u", nodes, lowBound=1, upBound=n - 1, cat=pulp.LpInteger
-        )
+        model.x = pyo.Var(nodes, nodes, domain=pyo.Binary)
+        model.u = pyo.Var(nodes, domain=pyo.Integers, bounds=(1, n - 1))
 
-        prob += (
-            pulp.lpSum(
-                self.distance_matrix[i][j] * x[i][j]
+        model.objective = pyo.Objective(
+            expr=sum(
+                self.distance_matrix[i][j] * model.x[i, j]
                 for i in nodes
                 for j in nodes
                 if i != j
             ),
-            "Total_Distance",
+            sense=pyo.minimize,
         )
 
+        model.constraints = pyo.ConstraintList()
+
         for i in nodes:
-            prob += x[i][i] == 0
-
-            prob += pulp.lpSum(x[i][j] for j in nodes if i != j) == 1, f"Out_{i}"
-
-            prob += pulp.lpSum(x[j][i] for j in nodes if i != j) == 1, f"In_{i}"
+            model.constraints.add(model.x[i, i] == 0)
+            model.constraints.add(sum(model.x[i, j] for j in nodes if i != j) == 1)
+            model.constraints.add(sum(model.x[j, i] for j in nodes if i != j) == 1)
 
         for i in range(1, n):
             for j in range(1, n):
                 if i != j:
-                    prob += u[i] - u[j] + n * x[i][j] <= n - 1, f"MTZ_{i}_{j}"
+                    model.constraints.add(
+                        model.u[i] - model.u[j] + n * model.x[i, j] <= n - 1
+                    )
 
-        return prob
+        return model
 
     def solve_ilp(self, **kwargs) -> dict:
         """

@@ -29,14 +29,8 @@ def best_improving_2opt_move(
 
     for i in range(n - 1):
         for j in range(i + 1, n):
-            a, b = tour[i], tour[(i + 1) % n]
-            c, d = tour[j], tour[(j + 1) % n]
-            if len({a, b, c, d}) < 4:
-                continue
-            old = distance_matrix[a][b] + distance_matrix[c][d]
-            new = distance_matrix[a][c] + distance_matrix[b][d]
-            gain = old - new
-            if gain > best_gain:
+            gain = compute_2opt(tour, i, j, n, distance_matrix)
+            if gain != None and gain > best_gain:
                 best_gain = gain
                 best_move = (i, j)
 
@@ -47,3 +41,47 @@ def best_improving_2opt_move(
     move = np.arange(n)
     move[i + 1 : j + 1] = move[i + 1 : j + 1][::-1]
     return move
+
+
+def best_improving_2opt_move_by_avg_gain(
+    sample: list[list], distance_matrix: np.ndarray
+) -> np.ndarray | None:
+    expectation_value_per_move = {}
+    num_tours = len(sample)
+    n = len(sample[0])
+
+    for t in range(num_tours):
+        num_move = 0
+        for i in range(n - 1):
+            for j in range(i + 1, n):
+                if (i, j) not in expectation_value_per_move:
+                    expectation_value_per_move[(i, j)] = 0
+                gain = compute_2opt(sample[t], i, j, n, distance_matrix)
+                if gain != None:
+                    expectation_value_per_move[(i, j)] += gain
+                num_move += 1
+
+    for key, value in expectation_value_per_move.items():
+        expectation_value_per_move[key] = value / num_tours
+
+    best_move = max(expectation_value_per_move)
+
+    if best_move <= 0:
+        return None
+
+    i, j = best_move
+    move = np.arange(n)
+    move[i + 1 : j + 1] = move[i + 1 : j + 1][::-1]
+
+    return move
+
+
+def compute_2opt(tour, i, j, n, distance_matrix):
+    a, b = tour[i], tour[(i + 1) % n]
+    c, d = tour[j], tour[(j + 1) % n]
+    if len({a, b, c, d}) < 4:
+        return
+    old = distance_matrix[a][b] + distance_matrix[c][d]
+    new = distance_matrix[a][c] + distance_matrix[b][d]
+    gain = old - new
+    return gain

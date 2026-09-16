@@ -18,4 +18,5 @@ uv run scripts/bench_ifvqe.py \
     --patience "$PATIENCE" \
     --max-threads "$SLURM_CPUS_PER_TASK" \
     --output compact \
-    --output-dir "$EXP_DIR"
+    --output-dir "$EXP_DIR" \
+    --influence

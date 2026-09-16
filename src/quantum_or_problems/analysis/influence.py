@@ -5,11 +5,13 @@ No I/O, no argparse: safe to import from a script or a notebook.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import polars as pl
 import pyfwht as fwht
+from quantum_or_lib.benchmarking import io as bench_io
+from quantum_or_lib.benchmarking.config import OutputFormat
 from tqdm import tqdm
 
 
@@ -238,3 +240,98 @@ def _append_records(
                     "weight": val,
                 }
             )
+
+
+# ---------------------------------------------------------------------------
+# Influence, computed once per instance (mirrors Benchmark._resolve_optimal_costs)
+# ---------------------------------------------------------------------------
+
+
+def compute_instance_influence(
+    work_items, encodings: dict[str, object]
+) -> pl.DataFrame:
+    """
+    Computes exact + estimated influence and spectral weights for every
+    distinct instance present in work_items, for each encoding in
+    `encodings`.
+
+    Only iterates distinct instance_ids (like ILP ground truth), so this
+    is safe to call after sharding.by_instance: each instance is computed
+    exactly once in total, on whichever shard owns it, never duplicated
+    or skipped.
+
+    One row per (instance, encoding). Per-qubit local influences and
+    per-degree spectral weights are kept as native list columns (same
+    pattern as `histories` in _record.SCHEMA) rather than exploded into
+    one row per qubit/degree — Parquet/JSON store them typed, and a single
+    row per instance/encoding keeps this joinable 1:1 against the
+    benchmark's own run records on instance_id. Spectral weights have no
+    Monte-Carlo estimator, so only the exact ones are stored.
+
+    Args:
+        work_items: this shard's WorkItem list (already sharded).
+        encodings:  mapping of encoding label -> encoding instance to
+                   analyze on every instance (independent of whichever
+                   encoding the instance itself was generated with).
+
+    Returns:
+        Polars DataFrame with columns: instance_id, n_cities, encoding,
+        total_influence_exact, total_influence_estimated,
+        estimate_half_width, local_influence_exact (list[float]),
+        local_influence_estimated (list[float]), spectral_weights (list[float]).
+    """
+    seen_instances = {}
+    for item in work_items:
+        seen_instances.setdefault(item.instance_id, item.instance)
+
+    records = []
+    for instance_id, instance in seen_instances.items():
+        n_cities = instance.n_cities
+        for encoding_label, encoding in encodings.items():
+            local_inf, weights, total_inf = compute_total_influence(
+                encoding, n_cities, instance
+            )
+            local_inf_est, total_inf_est, half_width = estimate_total_influence(
+                encoding, n_cities, instance
+            )
+            records.append(
+                {
+                    "instance_id": instance_id,
+                    "n_cities": n_cities,
+                    "encoding": encoding_label,
+                    "total_influence_exact": float(total_inf),
+                    "total_influence_estimated": float(total_inf_est),
+                    "estimate_half_width": float(half_width),
+                    "local_influence_exact": [float(x) for x in local_inf],
+                    "local_influence_estimated": [float(x) for x in local_inf_est],
+                    "spectral_weights": [float(x) for x in weights],
+                }
+            )
+
+    return pl.DataFrame(records)
+
+
+def write_influence(
+    influence_df,
+    output_dir,
+    run_tag,
+    experiment_name,
+    shard_id,
+    n_shards,
+):
+    """
+    Writes the influence DataFrame using the same directory/naming
+    convention as Benchmark's own output (see io.build_output_path), so
+    the influence file sits next to the run records and follows the same
+    shard-suffix scheme.
+    """
+    path = bench_io.build_output_path(
+        output_dir,
+        run_tag,
+        f"{experiment_name}-influence",
+        OutputFormat.PARQUET,
+        shard_id,
+        n_shards,
+    )
+    influence_df.write_parquet(path)
+    return path

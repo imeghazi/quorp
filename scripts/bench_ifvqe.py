@@ -4,6 +4,12 @@ scripts/benchmark_iterative_fvqe.py
 Benchmark IterativeFVQE (truncated group encoding + 2-opt rounds) against
 classic FVQE with Lehmer encoding.
 
+For every instance handled by this shard, also computes Fourier-analytic
+influence (exact + Monte-Carlo estimate + spectral weight distribution)
+for each encoding under study, and writes it alongside the benchmark
+output. Computed once per instance (like ILP ground truth), never per
+(instance, algorithm, run) triple.
+
 Usage:
     python scripts/benchmark_iterative_fvqe.py --size 8 --instances 10 --runs 5 --iters 50 --rounds 5
 """
@@ -17,12 +23,18 @@ from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sharding, swee
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import AerRunner
 
+from quantum_or_problems.analysis.influence import (
+    compute_instance_influence,
+    write_influence,
+)
 from quantum_or_problems.problems.travelling_salesman.algorithms.iterative_fvqe import (
     IterativeFVQE,
 )
 from quantum_or_problems.problems.travelling_salesman.encodings import (
+    GrayTrotterEncoding,
     LehmerEncoding,
     MillerEncoding,
+    RandomTSP,
     TruncatedGroupEncoding,
 )
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
@@ -70,6 +82,11 @@ def parse_args():
     parser.add_argument(
         "--output-dir", default="./experiments/", help="Output directory."
     )
+    parser.add_argument(
+        "--influence",
+        action="store_true",
+        help="Compute per-instance influence data.",
+    )
     return parser.parse_args()
 
 
@@ -99,6 +116,14 @@ def main():
     run_tag = f"{slurm_id}" if slurm_id else f"{ts}"
     experiments_name = f"tsp_iterative_n{args.size}"
 
+    output_dir = args.output_dir + f"{run_tag}"
+    encodings_list = {
+        "truncated_group": TruncatedGroupEncoding(args.size),
+        "miller": MillerEncoding(),
+        "lehmer": LehmerEncoding(),
+        "graytrotter": GrayTrotterEncoding(),
+        "random": RandomTSP(args.size),
+    }
     print("\n[IterativeFVQE Benchmark]")
     print(f"Cities    : {args.size}")
     print(f"Iters/run : {args.iters}")
@@ -108,7 +133,7 @@ def main():
     # Classic FVQE — Lehmer encoding baseline
     lehmer_algorithms = sweep(
         cls=FVQE,
-        axes={"encoding": {"lehmer": LehmerEncoding()}},
+        axes={"encoding": encodings_list},
         problem_wrapper_factory=lambda encoding: (
             lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
         ),
@@ -123,18 +148,15 @@ def main():
     )
 
     # IterativeFVQE — truncated group encoding + 2-opt rounds
-    iterative_algorithms = sweep(
+    iterative_algorithms_bestSol = sweep(
         cls=IterativeFVQE,
-        axes={
-            "encoding": {
-                "truncated_group": TruncatedGroupEncoding(args.size),
-                "miller": MillerEncoding(),
-                "lehmer": LehmerEncoding(),
-            }
-        },
+        axes={"encoding": encodings_list},
         problem_wrapper_factory=lambda encoding: (
             lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
         ),
+        base_init_kwargs={
+            "round_improvement_base": "best_sol",
+        },
         base_run_kwargs={
             "n_rounds": args.rounds,
             "p": p_fvqe,
@@ -143,10 +165,32 @@ def main():
             "tol": args.tol,
             "patience": args.patience,
         },
-        name_template="IterativeFVQE-{encoding}",
+        name_template="IterativeFVQE-{encoding}-bestSol",
     )
 
-    algorithms = lehmer_algorithms + iterative_algorithms
+    iterative_algorithms_sample = sweep(
+        cls=IterativeFVQE,
+        axes={"encoding": encodings_list},
+        problem_wrapper_factory=lambda encoding: (
+            lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
+        ),
+        base_init_kwargs={
+            "round_improvement_base": "sample",
+        },
+        base_run_kwargs={
+            "n_rounds": args.rounds,
+            "p": p_fvqe,
+            "max_eval": args.iters,
+            "num_shots": args.shots,
+            "tol": args.tol,
+            "patience": args.patience,
+        },
+        name_template="IterativeFVQE-{encoding}-sample",
+    )
+
+    algorithms = (
+        lehmer_algorithms + iterative_algorithms_bestSol + iterative_algorithms_sample
+    )
 
     benchmark = Benchmark(
         problem_factory=lambda seed: TSPProblem.generate_instance(
@@ -168,7 +212,7 @@ def main():
             best_cost_history=True,
             counts_history=False,
         ),
-        output_dir=args.output_dir,
+        output_dir=output_dir,
         output_level=level,
         experiment_name=experiments_name,
         run_tag=run_tag,
@@ -176,6 +220,22 @@ def main():
 
     all_items = benchmark.all_work_items()
     work_items = sharding.by_instance(all_items, shard_id=shard_id, n_shards=n_shards)
+
+    if args.influence:
+        print(
+            f"\n[Influence] computing for {len({w.instance_id for w in work_items})} "
+            f"instance(s) on this shard..."
+        )
+        influence_df = compute_instance_influence(work_items, encodings_list)
+        influence_path = write_influence(
+            influence_df,
+            output_dir=output_dir,
+            run_tag=run_tag,
+            experiment_name=experiments_name,
+            shard_id=shard_id,
+            n_shards=n_shards,
+        )
+        print(f"[Influence] wrote {influence_df.height} row(s) to {influence_path}\n")
 
     benchmark.run(work_items=work_items, shard_id=shard_id, n_shards=n_shards)
 

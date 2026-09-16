@@ -63,8 +63,9 @@ def main():
     level = OutputLevel(args.output)
     os.makedirs("./img", exist_ok=True)
 
-    runner = RUNNER[args.runner]()
+    # runner = RUNNER[args.runner]()
 
+    runner = AerRunner(method="matrix_product_state")
     n_cities = args.size or None  # set below once problem is known for --file
 
     if args.file:
@@ -92,9 +93,11 @@ def main():
     print(f"Distance matrix:\n{problem.distance_matrix}")
 
     # Exact solution
-    exact = problem.solve_ilp(output_level=level)
+    exact = problem.solve_ilp(output_level=level, solver_name="appsi_highs")
 
-    algorithm = IterativeFVQE(problem=problem, runner=runner)
+    algorithm = IterativeFVQE(
+        problem=problem, runner=runner, round_improvement_base="best_sol"
+    )
 
     result = algorithm.run(
         n_rounds=args.rounds,
@@ -107,19 +110,20 @@ def main():
     )
 
     # Results
-    tour = algorithm.decode(result.best_bitstring)
+    tour = algorithm.decode(result.final_best_bitstring)
     cost = problem.cost(tour)
     gap = problem.tour_gap(tour, exact["cost"])
 
     print("\n=== COMPARISON ===")
     print(f"{'':20s}  {'Exact':>10}  {'2opt+FVQE':>10}")
     print(f"{'─' * 44}")
-    print(f"{'Cost':20s}  {exact['cost']:>10}  {cost:>10}")
+    print(f"{'Cost':20s}  {round(exact['cost'], 2):>10}  {round(cost, 2):>10}")
     print(f"{'Gap (%)':20s}  {'0.00':>10}  {gap:>10.2f}")
     print(
-        f"{'Optimal reached':20s}  {str(exact['is_optimal']):>10}  {str(cost == exact['cost']):>10}"
+        f"{'Optimal reached':20s}  {exact['is_optimal']!s:>10}  {cost == exact['cost']!s:>10}"
     )
 
+    print(f"\nOptimal Tour : {problem.format_solution(exact['tour'])}")
     print(f"\nTour : {problem.format_solution(tour)}")
 
     reponse = input("\n> Draw best solution found ? (y/n) : ").strip().lower()
