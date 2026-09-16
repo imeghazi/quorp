@@ -1,3 +1,4 @@
+import hashlib
 import math
 
 import numpy as np
@@ -7,8 +8,16 @@ from ._base import TSPEncoding
 
 
 class RandomTSP(TSPEncoding):
-    def __init__(self, n_cities):
-        self.table = self.create_table(n_cities)
+    def __init__(self, n_cities, seed: int = 42):
+        self._n_cities = n_cities
+        self._n_fact = math.factorial(n_cities)
+        self._num_q = self.num_qubits(n_cities)
+        self._factorials = [math.factorial(i) for i in range(n_cities)]
+        self._seed_bytes = seed.to_bytes(8, byteorder="little")
+
+        bits = self._n_fact.bit_length()
+        self._half_bits = (bits + 1) // 2
+        self._mask = (1 << self._half_bits) - 1
 
     @property
     def name(self) -> str:
@@ -17,26 +26,43 @@ class RandomTSP(TSPEncoding):
     def num_qubits(self, n_cities):
         return math.ceil(math.log2(math.factorial(n_cities)))
 
-    def create_table(self, n_cities):
-        import itertools
+    def _feistel_prp(self, index: int) -> int:
 
-        num_q = self.num_qubits(n_cities)
-        permutations = list(itertools.permutations([i for i in range(n_cities)]))
-        tab = {}
+        x = index
+        while True:
+            L = x >> self._half_bits
+            R = x & self._mask
 
-        for i in range(2**num_q):
-            new_element = permutations[np.random.randint(0, len(permutations))]
-            tab[f"{i:0{num_q}b}"[::-1]] = list(new_element)
-            permutations.remove(new_element)
-            if len(permutations) == 0:
-                permutations = list(
-                    itertools.permutations([i for i in range(n_cities)])
-                )
+            for round_num in range(4):
+                msg = self._seed_bytes + R.to_bytes(4, "little") + bytes([round_num])
+                h = hashlib.blake2b(msg, digest_size=4).digest()
+                f_val = int.from_bytes(h, "little") & self._mask
 
-        return tab
+                new_L = R
+                new_R = L ^ f_val
+                L, R = new_L, new_R
+
+            x_mapped = (L << self._half_bits) | R
+            if x_mapped < self._n_fact:
+                return x_mapped
+            x = x_mapped
 
     def decode(self, x_str, n_cities):
-        return self.table[x_str]
+        x_int = int(x_str[::-1], 2)
+
+        i_dans_le_pool = x_int % self._n_fact
+
+        perm_index = self._feistel_prp(i_dans_le_pool)
+
+        elements = list(range(n_cities))
+        perm = []
+        for i in range(n_cities - 1, -1, -1):
+            f = self._factorials[i]
+            idx = perm_index // f
+            perm_index %= f
+            perm.append(elements.pop(idx))
+
+        return perm
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

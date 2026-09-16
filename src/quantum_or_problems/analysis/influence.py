@@ -5,6 +5,7 @@ No I/O, no argparse: safe to import from a script or a notebook.
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -25,10 +26,17 @@ def sign_to_label(sign: tuple[int, ...]) -> str:
     return "".join("0" if sign[i] == 1 else "1" for i in range(len(sign)))
 
 
-def compute_total_influence(encoding, n_cities: int, problem):
+def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
     """Exact local influences, normalized Fourier weights, and total influence
     via the fast Walsh-Hadamard transform."""
     num_qubit = encoding.num_qubits(n_cities)
+    required_mb = (2**num_qubit * 8) / (1024**2)
+    if required_mb > max_memory_mb:
+        raise MemoryError(
+            f"Memory limit exceeded: {required_mb:.2f} GB required for {num_qubit} qubits "
+            f"(limit: {max_memory_mb} GB)."
+        )
+
     evaluations = np.zeros(2**num_qubit)
 
     for k in range(2**num_qubit):
@@ -248,7 +256,7 @@ def _append_records(
 
 
 def compute_instance_influence(
-    work_items, encodings: dict[str, object]
+    work_items, encodings: dict[str, object], max_memory_mb=1024
 ) -> pl.DataFrame:
     """
     Computes exact + estimated influence and spectral weights for every
@@ -288,9 +296,16 @@ def compute_instance_influence(
     for instance_id, instance in seen_instances.items():
         n_cities = instance.n_cities
         for encoding_label, encoding in encodings.items():
-            local_inf, weights, total_inf = compute_total_influence(
-                encoding, n_cities, instance
-            )
+            total_inf, local_inf, weights = None, None, None
+            try:
+                local_inf, weights, total_inf = compute_total_influence(
+                    encoding, n_cities, instance, max_memory_mb
+                )
+            except MemoryError:
+                num_qubits = encoding.num_qubits(n_cities)
+                warnings.warn(
+                    f"MemoryError ignored for {encoding_label} with {n_cities} cities {num_qubits} qubits). Exact values will be set to null."
+                )
             local_inf_est, total_inf_est, half_width = estimate_total_influence(
                 encoding, n_cities, instance
             )
@@ -299,12 +314,18 @@ def compute_instance_influence(
                     "instance_id": instance_id,
                     "n_cities": n_cities,
                     "encoding": encoding_label,
-                    "total_influence_exact": float(total_inf),
+                    "total_influence_exact": float(total_inf)
+                    if total_inf is not None
+                    else None,
+                    "local_influence_exact": [float(x) for x in local_inf]
+                    if local_inf is not None
+                    else None,
+                    "spectral_weights": [float(x) for x in weights]
+                    if weights is not None
+                    else None,
                     "total_influence_estimated": float(total_inf_est),
                     "estimate_half_width": float(half_width),
-                    "local_influence_exact": [float(x) for x in local_inf],
                     "local_influence_estimated": [float(x) for x in local_inf_est],
-                    "spectral_weights": [float(x) for x in weights],
                 }
             )
 

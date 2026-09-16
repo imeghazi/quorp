@@ -191,7 +191,6 @@ def main():
     algorithms = (
         lehmer_algorithms + iterative_algorithms_bestSol + iterative_algorithms_sample
     )
-
     benchmark = Benchmark(
         problem_factory=lambda seed: TSPProblem.generate_instance(
             n_cities=args.size,
@@ -217,10 +216,8 @@ def main():
         experiment_name=experiments_name,
         run_tag=run_tag,
     )
-
     all_items = benchmark.all_work_items()
     work_items = sharding.by_instance(all_items, shard_id=shard_id, n_shards=n_shards)
-
     if args.influence:
         print(
             f"\n[Influence] computing for {len({w.instance_id for w in work_items})} "
