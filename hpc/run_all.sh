@@ -5,13 +5,12 @@ set -euo pipefail
 CONFIG=${CONFIG:-hpc/config/tsp.sh}
 source "$CONFIG"
 
-mkdir -p logs experiments
-
 for SIZE in $SIZES; do
     mkdir -p "logs/${JOB_NAME}_n${SIZE}"
 
+    CURRENT_JOB="${JOB_NAME}_n${SIZE}"
     ARRAY_JOB_ID=$(sbatch --parsable \
-        --job-name="${JOB_NAME}_n${SIZE}" \
+        --job-name="${CURRENT_JOB}" \
         --output="logs/${JOB_NAME}_n${SIZE}/${JOB_NAME}_n${SIZE}_%A_%a.out" \
         --error="logs/${JOB_NAME}_n${SIZE}/${JOB_NAME}_n${SIZE}_%A_%a.err" \
         --time="$TIME" \

@@ -112,17 +112,18 @@ def main():
     shard_id = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
     n_shards = int(os.environ.get("SLURM_ARRAY_TASK_COUNT", 1))
     slurm_id = os.environ.get("SLURM_ARRAY_JOB_ID") or None
+    job_name = os.environ.get("CURRENT_JOB") or None
     ts = datetime.now().strftime("%Y_%m_%d_%Hh%M")
     run_tag = f"{slurm_id}" if slurm_id else f"{ts}"
-    experiments_name = f"tsp_iterative_n{args.size}"
+    experiments_name = f"{job_name}" if job_name else f"tsp_iterative_n{args.size}"
 
-    output_dir = args.output_dir + f"{run_tag}"
+    output_dir = args.output_dir + f"/{run_tag}-{experiments_name}"
     encodings_list = {
         "truncated_group": TruncatedGroupEncoding(args.size),
         "miller": MillerEncoding(),
-        "lehmer": LehmerEncoding(),
-        "graytrotter": GrayTrotterEncoding(),
-        "random": RandomTSP(args.size),
+        # "lehmer": LehmerEncoding(),
+        # "graytrotter": GrayTrotterEncoding(),
+        # "random": RandomTSP(args.size),
     }
     print("\n[IterativeFVQE Benchmark]")
     print(f"Cities    : {args.size}")
