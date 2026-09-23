@@ -27,15 +27,19 @@ class RandomTSP(TSPEncoding):
         return math.ceil(math.log2(math.factorial(n_cities)))
 
     def _feistel_prp(self, index: int) -> int:
-
+        byte_len = (self._half_bits + 7) // 8
         x = index
         while True:
             L = x >> self._half_bits
             R = x & self._mask
 
             for round_num in range(4):
-                msg = self._seed_bytes + R.to_bytes(4, "little") + bytes([round_num])
-                h = hashlib.blake2b(msg, digest_size=4).digest()
+                msg = (
+                    self._seed_bytes
+                    + R.to_bytes(byte_len, "little")
+                    + bytes([round_num])
+                )
+                h = hashlib.blake2b(msg, digest_size=byte_len).digest()
                 f_val = int.from_bytes(h, "little") & self._mask
 
                 new_L = R

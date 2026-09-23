@@ -25,7 +25,7 @@ for SIZE in $SIZES; do
         --ntasks=1 \
         --cpus-per-task="$CPUS_PER_TASK" \
         --mem="$MEM" \
-        --array="0-$((N_SHARDS - 1))" \
+        --array="0-$((CUR_INSTANCES - 1))" \
         --partition="$PARTITION" \
         --account="$ACCOUNT" \
         --mail-user="$MAIL_USER" \
@@ -40,5 +40,5 @@ TOL_OVERRIDE="$CUR_TOL",\
 PATIENCE_OVERRIDE="$CUR_PATIENCE" \
         hpc/slurm/submit.slurm)
 
-    echo "Array job: $ARRAY_JOB_ID (config: $CONFIG, size: $SIZE, iters=$CUR_ITERS, shots=$CUR_SHOTS, $N_SHARDS shards)"
+    echo "Array job: $ARRAY_JOB_ID (config: $CONFIG, size: $SIZE, iters=$CUR_ITERS, shots=$CUR_SHOTS, $CUR_INSTANCES shards)"
 done
