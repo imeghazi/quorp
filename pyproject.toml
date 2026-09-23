@@ -29,6 +29,9 @@ qubo = ["pyqubo"]
 #problems
 tsp = ["networkx","matplotlib",]
 
+#analyse
+influence = ["pyfwht>=2.0.1"]
+
 #runners
 qiskit = ["quantum-or-lib[qiskit]"]
 myqlm = ["quantum-or-lib[myqlm]"]
@@ -43,10 +46,7 @@ bayesian = ["quantum-or-lib[bayesian]"]
 scipy = ["quantum-or-lib[scipy]"]
 all-optimizers = ["quantum_or_lib[all-optimizers]"]
 
-#analyse
-influence = ["pyfwht>=2.0.1"]
-
-all = ["quantum-or-lib[all]","quantum-or-problems[vqa,qubo,tsp]"]
+all = ["quantum-or-lib[all]","quantum-or-problems[vqa,qubo,tsp,influence]"]
 
 [dependency-groups]
 dev = [

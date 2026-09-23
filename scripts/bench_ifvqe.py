@@ -21,7 +21,7 @@ from datetime import datetime
 from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.benchmarking import Benchmark, MetricsConfig, sharding, sweep
 from quantum_or_lib.core.output import OutputLevel
-from quantum_or_lib.runners import AerRunner
+from quantum_or_lib.runners import AerRunner, NumpyFastRunner
 
 from quantum_or_problems.analysis.influence import (
     compute_instance_influence,
@@ -101,11 +101,12 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs("./img", exist_ok=True)
 
-    runner = AerRunner(
-        method="matrix_product_state",
-        max_parallel_threads=args.max_threads,
-        max_memory_mb=args.max_memory,
-    )
+    # runner = AerRunner(
+    #     method="matrix_product_state",
+    #     max_parallel_threads=args.max_threads,
+    #     max_memory_mb=args.max_memory,
+    # )
+    runner = NumpyFastRunner
 
     p_fvqe = 1
 
@@ -121,9 +122,9 @@ def main():
     encodings_list = {
         "truncated_group": TruncatedGroupEncoding(args.size),
         "miller": MillerEncoding(),
-        # "lehmer": LehmerEncoding(),
-        # "graytrotter": GrayTrotterEncoding(),
-        # "random": RandomTSP(args.size),
+        "lehmer": LehmerEncoding(),
+        "graytrotter": GrayTrotterEncoding(),
+        "random": RandomTSP(args.size),
     }
     print("\n[IterativeFVQE Benchmark]")
     print(f"Cities    : {args.size}")
@@ -134,7 +135,11 @@ def main():
     # Classic FVQE — Lehmer encoding baseline
     lehmer_algorithms = sweep(
         cls=FVQE,
-        axes={"encoding": encodings_list},
+        axes={
+            "encoding": {
+                "lehmer": LehmerEncoding(),
+            }
+        },
         problem_wrapper_factory=lambda encoding: (
             lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
         ),
@@ -171,7 +176,12 @@ def main():
 
     iterative_algorithms_sample = sweep(
         cls=IterativeFVQE,
-        axes={"encoding": encodings_list},
+        axes={
+            "encoding": {
+                "truncated_group": TruncatedGroupEncoding(args.size),
+                "miller": MillerEncoding(),
+            }
+        },
         problem_wrapper_factory=lambda encoding: (
             lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
         ),

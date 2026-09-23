@@ -1896,7 +1896,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#9c404bee6d5d4267cbda18e9a089eaeb7060a9e2" }
+source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#905cb51db35719ff04167a525f381244beb06a5a" }
 dependencies = [
     { name = "numpy" },
     { name = "tqdm" },
@@ -1967,6 +1967,7 @@ dependencies = [
 all = [
     { name = "matplotlib" },
     { name = "networkx" },
+    { name = "pyfwht" },
     { name = "pyqubo" },
     { name = "quantum-or-lib", extra = ["all"] },
     { name = "sympy" },
@@ -2043,10 +2044,10 @@ requires-dist = [
     { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'" },
     { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'" },
     { name = "quantum-or-lib", extras = ["scipy"], marker = "extra == 'scipy'" },
-    { name = "quantum-or-problems", extras = ["vqa", "qubo", "tsp"], marker = "extra == 'all'" },
+    { name = "quantum-or-problems", extras = ["vqa", "qubo", "tsp", "influence"], marker = "extra == 'all'" },
     { name = "sympy", marker = "extra == 'vqa'" },
 ]
-provides-extras = ["vqa", "qubo", "tsp", "qiskit", "myqlm", "pennylane", "matcha", "ilp", "ibm", "all-runners", "bayesian", "scipy", "all-optimizers", "influence", "all"]
+provides-extras = ["vqa", "qubo", "tsp", "influence", "qiskit", "myqlm", "pennylane", "matcha", "ilp", "ibm", "all-runners", "bayesian", "scipy", "all-optimizers", "all"]
 
 [package.metadata.requires-dev]
 dev = [

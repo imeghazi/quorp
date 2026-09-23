@@ -137,31 +137,22 @@ def main():
 
     algorithm = FVQE(problem=problem, runner=runner)
 
-    from quantum_or_problems.ansatz.ansatz_test import (
-        one_layer_brickwork_ansatz,
-        two_layer_brickwork_ansatz,
-    )
-
-    circuit = FVQE.build_circuit()
-    print(circuit.native)
-
     result = algorithm.run(
         p=1,
         max_eval=args.iters,
         num_shots=args.shots,
         output_level=level,
-        ansatz=two_layer_brickwork_ansatz,
     )
 
     # Results
-    tour = problem.decode(result.best_bitstring)
+    tour = problem.decode(result.final_best_bitstring)
     cost = problem.cost(tour)
     gap = problem.tour_gap(tour, exact["cost"])
 
     print("\n=== COMPARISON ===")
     print(f"{'':20s}  {'Exact':>10}  {'FVQE':>10}")
     print(f"{'─' * 44}")
-    print(f"{'Cost':20s}  {exact['cost']:>10}  {cost:>10}")
+    print(f"{'Cost':20s}  {round(exact['cost'], 2):>10}  {round(cost, 2):>10}")
     print(f"{'Gap (%)':20s}  {'0.00':>10}  {gap:>10.2f}")
     print(
         f"{'Optimal reached':20s}  {str(exact['is_optimal']):>10}  {str(cost == exact['cost']):>10}"
@@ -169,7 +160,7 @@ def main():
 
     print(f"\nFVQE tour : {problem.format_solution(tour)}")
 
-    reponse = input("\n> Export results as CSV ? (y/n) : ").strip().lower()
+    reponse = input("\n> Export results as CSV ? (y/N) : ").strip().lower()
     if reponse in ["y", "yes", "o", "oui"]:
         ts_file = datetime.now().strftime("%Y-%m-%d_%Hh%M")
         nom_fichier = f"solve_tsp_{ts_file}.csv"
@@ -191,7 +182,7 @@ def main():
             },
         )
 
-    reponse = input("\n> Draw best solution found ? (y/n) : ").strip().lower()
+    reponse = input("\n> Draw best solution found ? (y/N) : ").strip().lower()
     if reponse in ["y", "yes", "o", "oui"]:
         problem.draw_solution(
             tour,
