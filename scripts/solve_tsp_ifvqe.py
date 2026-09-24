@@ -63,9 +63,9 @@ def main():
     level = OutputLevel(args.output)
     os.makedirs("./img", exist_ok=True)
 
-    # runner = RUNNER[args.runner]()
+    runner = RUNNER[args.runner]()
 
-    runner = AerRunner(method="matrix_product_state")
+    # runner = AerRunner(method="matrix_product_state")
     n_cities = args.size or None  # set below once problem is known for --file
 
     if args.file:
@@ -126,7 +126,7 @@ def main():
     print(f"\nOptimal Tour : {problem.format_solution(exact['tour'])}")
     print(f"\nTour : {problem.format_solution(tour)}")
 
-    reponse = input("\n> Draw best solution found ? (y/n) : ").strip().lower()
+    reponse = input("\n> Draw best solution found ? (y/N) : ").strip().lower()
     if reponse in ["y", "yes", "o", "oui"]:
         problem.draw_solution(
             tour,

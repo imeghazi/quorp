@@ -106,7 +106,7 @@ def main():
     #     max_parallel_threads=args.max_threads,
     #     max_memory_mb=args.max_memory,
     # )
-    runner = NumpyFastRunner
+    runner = NumpyFastRunner()
 
     p_fvqe = 1
 
@@ -118,7 +118,7 @@ def main():
     run_tag = f"{slurm_id}" if slurm_id else f"{ts}"
     experiments_name = f"{job_name}" if job_name else f"tsp_iterative_n{args.size}"
 
-    output_dir = args.output_dir + f"/{run_tag}-{experiments_name}"
+    output_dir = args.output_dir + f"{run_tag}-{experiments_name}"
     encodings_list = {
         "truncated_group": TruncatedGroupEncoding(args.size),
         "miller": MillerEncoding(),
