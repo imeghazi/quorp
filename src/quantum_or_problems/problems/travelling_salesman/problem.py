@@ -394,7 +394,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         cls,
         n_cities: int,
         min_coord: float = 0,
-        max_coord: float = 50,
+        max_coord: float = 1,
         seed: int | None = None,
         encoding: TSPEncoding = None,
     ) -> "TSPProblem":

@@ -12,7 +12,7 @@ ROUNDS="${ROUNDS_OVERRIDE:-$ROUNDS}"
 TOL="${TOL_OVERRIDE:-$TOL}"
 PATIENCE="${PATIENCE_OVERRIDE:-$PATIENCE}"
 
-EXP_DIR="./experiments/"
+EXP_DIR="./experiments"
 mkdir -p "$EXP_DIR"
 
 uv run scripts/bench_ifvqe.py \

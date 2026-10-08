@@ -88,3 +88,64 @@ def coverage_report(
         )
         rows.append(agg)
     return pl.concat(rows).sort(["iteration", encoding_col])
+
+
+def cost_at_iterations(
+    df: pl.DataFrame,
+    iterations: list[int],
+    *,
+    history_col: str = "best_cost_history",
+    keep: tuple[str, ...] = ("run_id", "encoding", "n_cities", "instance_id"),
+    optimal_col: str = "optimal_cost",
+) -> pl.DataFrame:
+    """
+    Format long : une ligne par (run, k), avec les colonnes
+    `iteration`, `best_cost`, `approx_ratio`, `covered`.
+
+    - best_cost_history est brut (min par itération), on applique cum_min ici.
+    - Si un run a moins de k+1 itérations, on prend sa dernière valeur
+      (plancher valide car la courbe est monotone) et `covered` vaut False.
+    """
+    running_min = pl.col(history_col).list.eval(pl.element().cum_min())
+    n = running_min.list.len().cast(pl.Int64)
+
+    return pl.concat(
+        [
+            df.select(
+                *keep,
+                pl.col(optimal_col),
+                pl.lit(k).alias("iteration"),
+                running_min.list.get(
+                    pl.min_horizontal(pl.lit(k, dtype=pl.Int64), n - 1),
+                    null_on_oob=True,
+                ).alias("best_cost"),
+                (n > k).alias("covered"),
+            )
+            for k in iterations
+        ]
+    ).with_columns((pl.col("best_cost") / pl.col(optimal_col)).alias("approx_ratio"))
+
+
+def summarize_at_iterations(
+    long_df: pl.DataFrame,
+    group_cols: tuple[str, ...] = ("encoding",),
+    *,
+    only_covered: bool = False,
+) -> pl.DataFrame:
+    """
+    Moyenne / écart-type du ratio d'approximation par groupe et par k,
+    plus la couverture (fraction de runs ayant réellement atteint k).
+    Avec only_covered=True, les runs coupés avant k sont exclus des stats.
+    """
+    src = long_df.filter(pl.col("covered")) if only_covered else long_df
+    return (
+        src.group_by([*group_cols, "iteration"])
+        .agg(
+            pl.len().alias("n_runs"),
+            pl.col("approx_ratio").mean().alias("mean_ratio"),
+            pl.col("approx_ratio").std().alias("std_ratio"),
+            pl.col("best_cost").mean().alias("mean_cost"),
+            pl.col("covered").mean().alias("coverage"),
+        )
+        .sort("iteration", *group_cols)
+    )

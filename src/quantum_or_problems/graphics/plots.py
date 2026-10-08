@@ -33,7 +33,7 @@ def split_series_name(name: str) -> tuple[str, str]:
     return name, "exact"
 
 
-def to_global_plot_df(df: pl.DataFrame) -> pl.DataFrame:
+def to_global_plot_df(df):
     long = pl.concat(
         [
             df.select(
@@ -46,14 +46,15 @@ def to_global_plot_df(df: pl.DataFrame) -> pl.DataFrame:
                 (pl.col("encoding") + "_estimated").alias("series"),
                 pl.col("total_influence_estimated").alias("value"),
             ),
-        ]
-    )
+        ],
+        how="vertical_relaxed",
+    ).drop_nulls("value")
     return aggregate_over(
         long, key_columns=("n_cities", "series"), value_columns=("value",)
     )
 
 
-def to_local_plot_df(df: pl.DataFrame) -> pl.DataFrame:
+def to_local_plot_df(df):
     long = pl.concat(
         [
             df.select(
@@ -66,8 +67,9 @@ def to_local_plot_df(df: pl.DataFrame) -> pl.DataFrame:
                 (pl.col("encoding") + "_estimated").alias("series"),
                 pl.col("local_influence_estimated").alias("value"),
             ),
-        ]
-    )
+        ],
+        how="vertical_relaxed",
+    ).drop_nulls("value")
     agg_df = aggregate_over(
         long, key_columns=("n_cities", "series"), value_columns=("value",)
     )
@@ -80,12 +82,15 @@ def to_local_plot_df(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def to_spectral_plot_df(df: pl.DataFrame) -> pl.DataFrame:
+def to_spectral_plot_df(df):
     long = df.select(
         "n_cities",
         (pl.col("encoding") + "_exact").alias("series"),
         pl.col("spectral_weights").alias("value"),
-    )
+    ).drop_nulls("value")
+
+    if long.is_empty():
+        raise ValueError("Nothing to plot")
     agg_df = aggregate_over(
         long, key_columns=("n_cities", "series"), value_columns=("value",)
     )

@@ -80,7 +80,7 @@ def parse_args():
         "--output", default="compact", choices=["compact", "verbose", "debug"]
     )
     parser.add_argument(
-        "--output-dir", default="./experiments/", help="Output directory."
+        "--output-dir", default="./experiments", help="Output directory."
     )
     parser.add_argument(
         "--influence",
