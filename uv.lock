@@ -1836,7 +1836,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { editable = "../quantum-or-lib" }
+source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#a781f785440579d72b40e0ee8caead4d351c013d" }
 dependencies = [
     { name = "numpy" },
     { name = "tqdm" },
@@ -1892,30 +1892,6 @@ scipy = [
     { name = "scipy" },
 ]
 
-[package.metadata]
-requires-dist = [
-    { name = "bayesian-optimization", marker = "extra == 'bayesian'", specifier = ">=1.4" },
-    { name = "highspy", marker = "extra == 'ilp'" },
-    { name = "myqlm", marker = "extra == 'myqlm'" },
-    { name = "numpy" },
-    { name = "pennylane", marker = "extra == 'pennylane'" },
-    { name = "pennylane-lightning", marker = "extra == 'pennylane'" },
-    { name = "pyomo", marker = "extra == 'ilp'" },
-    { name = "qiskit", marker = "extra == 'ibm'" },
-    { name = "qiskit", marker = "extra == 'matcha'" },
-    { name = "qiskit", marker = "extra == 'qiskit'" },
-    { name = "qiskit-aer", marker = "extra == 'qiskit'" },
-    { name = "qiskit-ibm-runtime", marker = "extra == 'ibm'" },
-    { name = "qmatchatea", marker = "extra == 'matcha'" },
-    { name = "qtealeaves", marker = "extra == 'matcha'" },
-    { name = "quantum-or-lib", extras = ["ilp", "all-runners", "all-optimizers"], marker = "extra == 'all'" },
-    { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'" },
-    { name = "quantum-or-lib", extras = ["scipy", "bayesian"], marker = "extra == 'all-optimizers'" },
-    { name = "scipy", marker = "extra == 'scipy'", specifier = ">=1.10" },
-    { name = "tqdm" },
-]
-provides-extras = ["ilp", "qiskit", "myqlm", "pennylane", "ibm", "matcha", "all-runners", "scipy", "bayesian", "all-optimizers", "all"]
-
 [[package]]
 name = "quantum-or-problems"
 version = "0.1.0"
@@ -1924,6 +1900,7 @@ dependencies = [
     { name = "numpy" },
     { name = "platformdirs" },
     { name = "polars" },
+    { name = "quantum-or-lib" },
 ]
 
 [package.optional-dependencies]
@@ -1992,17 +1969,18 @@ requires-dist = [
     { name = "platformdirs" },
     { name = "polars" },
     { name = "pyfwht", marker = "extra == 'influence'", specifier = ">=2.0.1" },
-    { name = "quantum-or-lib", extras = ["all"], marker = "extra == 'all'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["all-optimizers"], marker = "extra == 'all-optimizers'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["bayesian"], marker = "extra == 'bayesian'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["ibm"], marker = "extra == 'ibm'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["ilp"], marker = "extra == 'ilp'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["matcha"], marker = "extra == 'matcha'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["myqlm"], marker = "extra == 'myqlm'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["pennylane"], marker = "extra == 'pennylane'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'", editable = "../quantum-or-lib" },
-    { name = "quantum-or-lib", extras = ["scipy"], marker = "extra == 'scipy'", editable = "../quantum-or-lib" },
+    { name = "quantum-or-lib", git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev" },
+    { name = "quantum-or-lib", extras = ["all"], marker = "extra == 'all'" },
+    { name = "quantum-or-lib", extras = ["all-optimizers"], marker = "extra == 'all-optimizers'" },
+    { name = "quantum-or-lib", extras = ["bayesian"], marker = "extra == 'bayesian'" },
+    { name = "quantum-or-lib", extras = ["ibm"], marker = "extra == 'ibm'" },
+    { name = "quantum-or-lib", extras = ["ilp"], marker = "extra == 'ilp'" },
+    { name = "quantum-or-lib", extras = ["matcha"], marker = "extra == 'matcha'" },
+    { name = "quantum-or-lib", extras = ["myqlm"], marker = "extra == 'myqlm'" },
+    { name = "quantum-or-lib", extras = ["pennylane"], marker = "extra == 'pennylane'" },
+    { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'" },
+    { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm", "matcha"], marker = "extra == 'all-runners'" },
+    { name = "quantum-or-lib", extras = ["scipy"], marker = "extra == 'scipy'" },
     { name = "quantum-or-problems", extras = ["vqa", "tsp", "influence"], marker = "extra == 'all'" },
     { name = "sympy", marker = "extra == 'vqa'" },
     { name = "tsplib95", marker = "extra == 'tsp'", specifier = ">=0.7.1" },
