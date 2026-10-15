@@ -440,6 +440,23 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         return instance
 
     @classmethod
+    def create_tsplib_file(self, filename, data):
+        """Generate a TSPLIB files from coordinates"""
+        with open(filename, "w") as f:
+            f.write("NAME : Laposte_Pic_Network\n")
+            f.write("TYPE : TSP\n")
+            f.write(f"DIMENSION : {len(data)}\n")
+            f.write("EDGE_WEIGHT_TYPE : EUC_2D\n")
+            f.write("NODE_COORD_SECTION\n")
+            f.writelines(
+                f"{i} {lon:.5f} {lat:.5f}\n"
+                for i, (_, _, _, lat, lon) in enumerate(data, 1)
+            )
+            f.write("EOF\n")
+
+        print(f"TSPLIB file created : {filename}")
+
+    @classmethod
     def from_file(
         cls,
         filepath: str,
@@ -495,8 +512,10 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         n = problem.dimension
         distance = np.zeros((n, n), dtype=float)
         for i in range(n):
-            for j in range(n):
-                distance[i][j] = problem.wfunc(i + 1, j + 1)
+            for j in range(i, n):
+                edge = i + 1, j + 1
+                distance[i][j] = problem.get_weight(*edge)
+                distance[j][i] = problem.get_weight(*edge)
         name = problem.name or os.path.basename(filepath)
         return cls(
             distance_matrix=distance,

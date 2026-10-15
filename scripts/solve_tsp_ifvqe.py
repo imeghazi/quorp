@@ -18,9 +18,22 @@ from quantum_or_problems.problems.travelling_salesman.algorithms.iterative_fvqe 
     IterativeFVQE,
 )
 from quantum_or_problems.problems.travelling_salesman.encodings import (
-    TruncatedGroupEncoding,
+    GrayTrotterEncoding,
+    GroupEncoding,
+    LehmerEncoding,
+    MillerEncoding,
+    OneHotEncoding,
 )
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+
+ENCODINGS = {
+    "one_hot": OneHotEncoding,
+    "lehmer": LehmerEncoding,
+    "gray_trotter": GrayTrotterEncoding,
+    "group": GroupEncoding,
+    "miller": MillerEncoding,
+}
+
 
 RUNNER = {
     "aer": AerRunner,
@@ -36,6 +49,7 @@ def parse_args():
         "--size", type=int, help="Generate a random instance of this size (8 or 16)."
     )
     source.add_argument("--file", type=str, help="Path to a TSPLIB .tsp file.")
+    parser.add_argument("--encoding", required=True, choices=list(ENCODINGS.keys()))
 
     parser.add_argument("--runner", default="numpy", choices=list(RUNNER.keys()))
     parser.add_argument(
@@ -61,23 +75,21 @@ def parse_args():
 def main():
     args = parse_args()
     level = OutputLevel(args.output)
+    encoding = ENCODINGS[args.encoding]
     os.makedirs("./img", exist_ok=True)
 
     runner = RUNNER[args.runner]()
 
-    # runner = AerRunner(method="matrix_product_state")
-    n_cities = args.size or None  # set below once problem is known for --file
+    if encoding == GroupEncoding:
+        encoding = GroupEncoding(args.size)
+    else:
+        encoding = encoding()
 
     if args.file:
-        # need n_cities to build the encoding — peek by loading first
-        problem = TSPProblem.from_file(args.file, encoding=None)
-        n_cities = problem.n_cities
-        encoding = TruncatedGroupEncoding(n_cities)
-        problem.encoding = encoding
+        problem = TSPProblem.from_file(args.file, encoding=encoding)
         print(f"Loaded : {args.file}")
     else:
         n_cities = args.size
-        encoding = TruncatedGroupEncoding(n_cities)
         problem = TSPProblem.generate_instance(
             n_cities=n_cities,
             encoding=encoding,
