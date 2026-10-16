@@ -174,34 +174,7 @@ def main():
         name_template="IterativeFVQE-{encoding}-bestSol",
     )
 
-    iterative_algorithms_sample = sweep(
-        cls=IterativeFVQE,
-        axes={
-            "encoding": {
-                "truncated_group": TruncatedGroupEncoding(args.size),
-                "miller": MillerEncoding(),
-            }
-        },
-        problem_wrapper_factory=lambda encoding: (
-            lambda p: TSPProblem(distance_matrix=p.distance_matrix, encoding=encoding)
-        ),
-        base_init_kwargs={
-            "round_improvement_base": "sample",
-        },
-        base_run_kwargs={
-            "n_rounds": args.rounds,
-            "p": p_fvqe,
-            "max_eval": args.iters,
-            "num_shots": args.shots,
-            "tol": args.tol,
-            "patience": args.patience,
-        },
-        name_template="IterativeFVQE-{encoding}-sample",
-    )
-
-    algorithms = (
-        lehmer_algorithms + iterative_algorithms_bestSol + iterative_algorithms_sample
-    )
+    algorithms = lehmer_algorithms + iterative_algorithms_bestSol
     benchmark = Benchmark(
         problem_factory=lambda seed: TSPProblem.generate_instance(
             n_cities=args.size,

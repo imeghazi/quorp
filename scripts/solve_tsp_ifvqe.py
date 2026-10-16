@@ -101,7 +101,7 @@ def main():
 
     print(f"\nProblem  : {problem.name}")
     print(f"Cities   : {problem.n_cities}")
-    print(f"Encoding : truncated_group  ({problem.num_qubits} qubits)")
+    print(f"Encoding : {encoding}  ({problem.num_qubits} qubits)")
     print(f"Distance matrix:\n{problem.distance_matrix}")
 
     # Exact solution
