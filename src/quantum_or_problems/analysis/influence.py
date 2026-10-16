@@ -346,13 +346,14 @@ def write_influence(
     the influence file sits next to the run records and follows the same
     shard-suffix scheme.
     """
-    path = bench_io.build_output_path(
+    path = bench_io.build_path(
         output_dir,
         run_tag,
         f"{experiment_name}-influence",
         OutputFormat.PARQUET,
-        shard_id,
-        n_shards,
+        kind="influence",
+        shard_id=shard_id,
+        n_shards=n_shards,
     )
     influence_df.write_parquet(path)
     return path
