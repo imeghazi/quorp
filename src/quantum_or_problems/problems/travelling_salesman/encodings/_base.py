@@ -21,10 +21,50 @@ class TSPEncoding(ABC):
         - initial parameter values
     """
 
-    @property
-    @abstractmethod
-    def name(self) -> str:
-        """Short name used in output files and display."""
+    #: Short name, used in algorithm labels, output files and to build the
+    #: encoding by name (TSPEncoding.from_name). Set by each subclass.
+    name: str
+    #: Other names from_name() accepts.
+    aliases: tuple[str, ...] = ()
+
+    _registry: dict[str, type["TSPEncoding"]] = {}
+
+    def __init_subclass__(cls, **kwargs):
+        """Register every subclass that defines a `name` under it (+ aliases)."""
+        super().__init_subclass__(**kwargs)
+        name = cls.__dict__.get("name")
+        if isinstance(name, str):
+            for key in (name, *cls.aliases):
+                TSPEncoding._registry[key] = cls
+
+    @classmethod
+    def create(cls, n_cities: int) -> "TSPEncoding":
+        """
+        Build the encoding for an n-city instance. Override when the
+        constructor needs n_cities (group-based encodings).
+        """
+        return cls()
+
+    @staticmethod
+    def from_name(name: str, n_cities: int) -> "TSPEncoding":
+        """
+        Encoding registered under `name` (e.g. "miller"), built for n_cities.
+
+        Raises:
+            ValueError: unknown name; the message lists the available ones.
+        """
+        try:
+            cls = TSPEncoding._registry[name]
+        except KeyError:
+            raise ValueError(
+                f"Unknown TSP encoding {name!r}. Available: {TSPEncoding.available()}"
+            ) from None
+        return cls.create(n_cities)
+
+    @staticmethod
+    def available() -> list[str]:
+        """Names accepted by from_name()."""
+        return sorted(TSPEncoding._registry)
 
     @abstractmethod
     def num_qubits(self, n_cities: int) -> int:

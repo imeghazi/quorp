@@ -95,7 +95,7 @@ def cost_at_iterations(
     iterations: list[int],
     *,
     history_col: str = "best_cost_history",
-    keep: tuple[str, ...] = ("run_id", "encoding", "n_cities", "instance_id"),
+    keep: tuple[str, ...] = ("algorithm", "encoding", "problem_size", "instance_id", "run_index"),
     optimal_col: str = "optimal_cost",
 ) -> pl.DataFrame:
     """

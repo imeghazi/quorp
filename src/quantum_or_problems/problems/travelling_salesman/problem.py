@@ -9,9 +9,11 @@ strategies, and loading instances from random generation or TSPLIB files.
 Exact solver uses python_tsp (dynamic programming) as ground truth.
 """
 
-import os
+from __future__ import annotations
 
-import networkx as nx
+import os
+from typing import TYPE_CHECKING
+
 import numpy as np
 from quantum_or_lib.converters.ising import ising_to_pauli_strings, qubo_to_ising
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
@@ -19,8 +21,13 @@ from quantum_or_lib.core.mixins.ilp import ILPMixin
 from quantum_or_lib.core.mixins.qaoa import QAOAMixin
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
 
+from quantum_or_problems._optional import require
+
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
+
+if TYPE_CHECKING:
+    import networkx as nx
 
 
 class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
@@ -45,7 +52,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Args:
             distance_matrix: square numpy array of inter-city distances.
                              Shape (n, n), symmetric, zero diagonal.
-            encoding:        TSPEncoding instance. Defaults to LehmerEncoding.
+            encoding:        TSPEncoding instance. Defaults to OneHotEncoding.
             name:            display name for this instance.
 
         Raises:
@@ -61,10 +68,14 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         if n < 3:
             raise ValueError(f"TSP requires at least 3 cities, got {n}.")
 
+        encoding = encoding or OneHotEncoding()
         super().__init__(name=f"TSP-{encoding.name}", instance_id=instance_id)
         self.distance_matrix = distance_matrix
         self.n_cities = n
-        self.encoding = encoding or OneHotEncoding()
+        self.encoding = encoding
+        # Optimum known without computing it (e.g. a TSPLIB .opt.tour file):
+        # {"solution": tour, "cost": ..., "source": ...} or None.
+        self.known_optimum = None
 
     #####################################################################################
     # QuantumOptimizationProblem interface
@@ -127,12 +138,10 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Returns:
             List of (coefficient, pauli_string) tuples.
         """
-        try:
-            from pyqubo import Array, Constraint
-        except:
-            raise ImportError(
-                "pyqubo is missing. Try installing it with pip install .[qubo]"
-            )
+        pyqubo = require(
+            "pyqubo", "vqa", feature="TSPProblem.get_cost_hamiltonian (QAOA)"
+        )
+        Array, Constraint = pyqubo.Array, pyqubo.Constraint
         n = self.n_cities
         num_q = n**2
 
@@ -260,7 +269,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
     def solve_exactly(self) -> dict:
         """
         Solves TSP exactly using dynamic programming (Held-Karp).
-        Requires python_tsp: pip install python_tsp
+        Needs python-tsp (`tsp` extra). Exponential: fine up to ~15 cities.
 
         Returns:
             Dict with keys:
@@ -269,15 +278,11 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
                 'solve_time': wall time in seconds.
 
         Raises:
-            ImportError: if python_tsp is not installed.
+            MissingDependencyError: if python-tsp is not installed.
         """
-        try:
-            from python_tsp.exact import solve_tsp_dynamic_programming
-        except ImportError:
-            raise ImportError(
-                "python_tsp is required for exact TSP solving. "
-                "Install with: pip install python_tsp"
-            )
+        solve_tsp_dynamic_programming = require(
+            "python_tsp.exact", "tsp", feature="TSPProblem.solve_exactly"
+        ).solve_tsp_dynamic_programming
         import time
 
         print("\n[Exact solution — dynamic programming]")
@@ -290,6 +295,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         print(f"Optimal cost : {round(float(cost), 2)}  ({elapsed:.3f}s)")
 
         return {
+            "solution": list(tour),
             "tour": list(tour),
             "cost": float(cost),
             "solve_time": elapsed,
@@ -301,7 +307,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Builds and returns the ILP model for the TSP problem
         using the Miller-Tucker-Zemlin (MTZ) formulation.
         """
-        import pyomo.environ as pyo
+        pyo = require("pyomo.environ", "ilp", feature="TSPProblem.get_ilp_model")
 
         n = len(self.distance_matrix)
         nodes = list(range(n))
@@ -345,6 +351,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         raw_result = super().solve_ilp(**kwargs)
 
         return {
+            "solution": raw_result["decoded"],
             "tour": raw_result["decoded"],
             "cost": raw_result.get("objective", raw_result.get("cost", 0)),
             "solve_time": raw_result.get("time", raw_result.get("solve_time", 0.0)),
@@ -388,6 +395,66 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         return " -> ".join(str(city) for city in decoded)
 
     # Instance generation and loading
+
+    @classmethod
+    def load(
+        cls,
+        size: int | None = None,
+        seed: int = 0,
+        file: str | None = None,
+        encoding: TSPEncoding | str | None = None,
+        opt_file: str | None = None,
+    ) -> "TSPProblem":
+        """
+        One instance: random (`size` cities, `seed`) or read from `file`.
+
+        The single entry point used by experiment builders, solvers and
+        notebooks, so the same (size, seed) is the same instance everywhere.
+
+        Args:
+            size:     number of cities of a random instance.
+            seed:     seed of the random instance.
+            file:     TSPLIB (.tsp) or JSON instance file, instead of size.
+            encoding: TSPEncoding, encoding name (e.g. "miller", see
+                      TSPEncoding.available()), or None for one-hot.
+            opt_file: TSPLIB tour file (.opt.tour) with the known optimal
+                      tour of `file`; stored as `known_optimum` (nothing is
+                      computed).
+
+        Raises:
+            ValueError: if not exactly one of size / file is given, if
+                        opt_file is given without file, or the encoding name
+                        is unknown.
+        """
+        if (size is None) == (file is None):
+            raise ValueError("Give exactly one of size (random instance) or file.")
+        if opt_file and not file:
+            raise ValueError("opt_file needs file (the instance it is the optimum of).")
+        loaded = cls.from_file(file, opt_file=opt_file) if file else None
+        n_cities = loaded.n_cities if loaded else size
+        if isinstance(encoding, str):
+            from . import encodings  # noqa: F401  (registers every encoding)
+
+            encoding = TSPEncoding.from_name(encoding, n_cities)
+        if loaded:
+            return loaded.with_encoding(encoding)
+        return cls.generate_instance(n_cities=size, seed=seed, encoding=encoding)
+
+    def with_encoding(self, encoding: TSPEncoding | None) -> "TSPProblem":
+        """
+        The same instance with another encoding (None: one-hot): same
+        distances and instance_id, and the same known optimum and
+        coordinates if any.
+        """
+        instance = type(self)(
+            distance_matrix=self.distance_matrix,
+            encoding=encoding,
+            instance_id=self.instance_id,
+        )
+        instance.known_optimum = self.known_optimum
+        if hasattr(self, "_coords"):
+            instance._coords = self._coords
+        return instance
 
     @classmethod
     def generate_instance(
@@ -462,12 +529,13 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         filepath: str,
         format: str | None = None,
         encoding: TSPEncoding = None,
+        opt_file: str | None = None,
     ) -> "TSPProblem":
         """
         Loads a TSP instance from file.
 
         Supported formats:
-            'tsplib' — TSPLIB95 format (.tsp files)
+            'tsplib' — TSPLIB95 format (.tsp / .atsp files)
             'json'   — simple JSON with distance_matrix key
             None     — inferred from extension (.tsp → tsplib, .json → json)
 
@@ -475,6 +543,8 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             filepath: path to the instance file.
             format:   format hint.
             encoding: TSPEncoding to use.
+            opt_file: TSPLIB tour file with the known optimal tour (TSPLIB
+                      instances only), stored as `known_optimum`.
 
         Returns:
             TSPProblem loaded from file.
@@ -486,10 +556,12 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         import os
 
         ext = os.path.splitext(filepath)[1].lower()
-        format = format or {".tsp": "tsplib", ".json": "json"}.get(ext, "tsplib")
+        format = format or {".json": "json"}.get(ext, "tsplib")
 
+        if opt_file and format != "tsplib":
+            raise ValueError("opt_file is only supported with TSPLIB instances.")
         if format == "tsplib":
-            instance = cls._from_tsplib(filepath, encoding)
+            instance = cls._from_tsplib(filepath, encoding, opt_file)
         elif format == "json":
             instance = cls._from_json(filepath, encoding)
         else:
@@ -500,29 +572,60 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         return instance
 
     @classmethod
-    def _from_tsplib(cls, filepath, encoding):
-        try:
-            import tsplib95
-        except ImportError:
-            raise ImportError(
-                "tsplib95 is required to load TSPLIB files. "
-                "Install with: pip install tsplib95"
-            )
+    def _from_tsplib(cls, filepath, encoding, opt_file=None):
+        tsplib95 = require("tsplib95", "tsp", feature="Loading TSPLIB files")
         problem = tsplib95.load(filepath)
-        n = problem.dimension
+        # Node ids depend on the file: coordinate-based instances are 1-based,
+        # but explicit matrices without a coordinate section default to 0-based.
+        nodes = list(problem.get_nodes())
+        index = {node: i for i, node in enumerate(nodes)}
+        n = len(nodes)
+        # Every ordered pair: asymmetric (ATSP) instances have d(i,j) != d(j,i).
         distance = np.zeros((n, n), dtype=float)
         for i in range(n):
-            for j in range(i, n):
-                edge = i + 1, j + 1
-                distance[i][j] = problem.get_weight(*edge)
-                distance[j][i] = problem.get_weight(*edge)
+            for j in range(n):
+                if i != j:
+                    distance[i][j] = problem.get_weight(nodes[i], nodes[j])
         name = problem.name or os.path.basename(filepath)
-        return cls(
+        # instance_id: the file name without extension (headers' NAME is not
+        # consistent, e.g. "ulysses16.tsp" vs "burma14").
+        instance = cls(
             distance_matrix=distance,
             encoding=encoding,
             name=name,
-            instance_id=os.path.basename(name),
+            instance_id=os.path.splitext(os.path.basename(filepath))[0],
         )
+
+        # Coordinates for drawing (GEO: latitude, longitude -> plot (lon, lat)).
+        coords = problem.node_coords or problem.display_data
+        if coords and all(node in coords for node in nodes):
+            points = [tuple(coords[node][:2]) for node in nodes]
+            if problem.edge_weight_type == "GEO":
+                points = [(lon, lat) for lat, lon in points]
+            instance._coords = points
+
+        if opt_file:
+            tours = tsplib95.load(opt_file).tours
+            if not tours:
+                raise ValueError(f"{opt_file}: no TOUR_SECTION.")
+            ids = list(tours[0])
+            # TSPLIB tours number cities 1..n, but tsplib95 numbers the nodes
+            # of explicit-matrix instances (no coordinates) 0..n-1.
+            if nodes == list(range(n)) and sorted(ids) == list(range(1, n + 1)):
+                ids = [node - 1 for node in ids]
+            try:
+                tour = [index[node] for node in ids]
+            except KeyError as e:
+                raise ValueError(f"{opt_file}: node {e} is not in {filepath}.") from None
+            if sorted(tour) != list(range(n)):
+                raise ValueError(f"{opt_file}: the tour does not visit the {n} cities once each.")
+            instance.known_optimum = {
+                "solution": tour,
+                "tour": tour,
+                "cost": float(instance.cost(tour)),
+                "source": f"opt file {os.path.basename(opt_file)}",
+            }
+        return instance
 
     @classmethod
     def _from_json(cls, filepath, encoding):
@@ -539,48 +642,106 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             instance_id=os.path.basename(name),
         )
 
+    # Instance files (TSPLIB .tsp / .atsp, or JSON with a distance_matrix)
+    INSTANCE_EXTENSIONS = (".tsp", ".atsp", ".json")
+
+    @classmethod
+    def instance_files(cls, source) -> list[str]:
+        """
+        Instance files designated by `source`, sorted and without duplicates.
+
+        Args:
+            source: a file, a folder (its .tsp/.atsp/.json files), a glob
+                    pattern (e.g. "instances/gr*.tsp"), or a list of those.
+
+        Raises:
+            FileNotFoundError: if an entry matches no file.
+        """
+        import glob
+
+        entries = source if isinstance(source, (list, tuple)) else [source]
+        files = []
+        for entry in entries:
+            entry = os.path.expanduser(str(entry))
+            if os.path.isdir(entry):
+                found = [
+                    os.path.join(entry, f)
+                    for f in os.listdir(entry)
+                    if f.lower().endswith(cls.INSTANCE_EXTENSIONS)
+                ]
+            elif glob.has_magic(entry):
+                found = [f for f in glob.glob(entry) if os.path.isfile(f)]
+            elif os.path.isfile(entry):
+                found = [entry]
+            else:
+                found = []
+            if not found:
+                raise FileNotFoundError(f"No instance file matches {entry!r}.")
+            files.extend(found)
+        return sorted(dict.fromkeys(files))
+
+    @staticmethod
+    def file_size(filepath: str) -> int:
+        """
+        Number of cities of an instance file, read from its header (TSPLIB
+        DIMENSION) without loading the whole instance.
+        """
+        if filepath.lower().endswith(".json"):
+            import json
+
+            with open(filepath) as f:
+                return len(json.load(f)["distance_matrix"])
+        with open(filepath) as f:
+            for line in f:
+                key, _, value = line.partition(":")
+                if key.strip().upper() == "DIMENSION":
+                    return int(value.strip())
+                if key.strip().upper().endswith("_SECTION"):
+                    break
+        raise ValueError(f"{filepath}: no DIMENSION in the TSPLIB header.")
+
+    @staticmethod
+    def opt_file_for(filepath: str) -> str | None:
+        """The TSPLIB optimal tour next to `filepath` (x.tsp -> x.opt.tour), if any."""
+        candidate = os.path.splitext(filepath)[0] + ".opt.tour"
+        return candidate if os.path.isfile(candidate) else None
+
     @classmethod
     def from_directory(
         cls,
         dirpath: str,
         format: str | None = None,
         encoding: TSPEncoding = None,
+        opt_files: bool = True,
     ) -> list:
         """
-        Loads all TSP instances from a directory.
+        Loads all TSP instances (.tsp, .atsp, .json) of a directory.
 
         Args:
-            dirpath:  path to directory.
-            format:   format hint applied to all files.
-            encoding: TSPEncoding to use for all instances.
+            dirpath:   path to directory (or anything instance_files accepts).
+            format:    format hint applied to all files.
+            encoding:  TSPEncoding to use for all instances.
+            opt_files: read x.opt.tour next to each x.tsp as its known optimum.
 
         Returns:
-            List of TSPProblem instances.
+            List of TSPProblem instances, sorted by file name.
         """
-        import os
-
-        instances = []
-        for filename in sorted(os.listdir(dirpath)):
-            filepath = os.path.join(dirpath, filename)
-            if os.path.isfile(filepath):
-                try:
-                    instances.append(
-                        cls.from_file(
-                            filepath,
-                            format=format,
-                            encoding=encoding,
-                            instance_id=os.path.basename(filename),
-                        )
-                    )
-                except Exception:
-                    pass
-        return instances
+        return [
+            cls.from_file(
+                path,
+                format=format,
+                encoding=encoding,
+                opt_file=cls.opt_file_for(path) if opt_files else None,
+            )
+            for path in cls.instance_files(dirpath)
+        ]
 
     # Visualisation
 
     def draw_instance(self, filepath: str = "./img/tsp_instance.png"):
         """Draws the TSP graph."""
-        import matplotlib.pyplot as plt
+        plt = require("matplotlib.pyplot", "tsp", feature="TSP drawing")
+        nx = require("networkx", "tsp", feature="TSP drawing")
 
         G = self._build_graph()
         pos = (
@@ -599,17 +760,20 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         self,
         tour: list,
         filepath: str = "./img/tsp_solution.png",
-        optimal_tour: list | None = None,
+        optimal_solution: list | None = None,
     ):
         """
         Draws the TSP graph with the solution tour highlighted.
 
         Args:
-            tour:          solved tour (list of city indices).
-            filepath:      output image path.
-            optimal_tour:  if provided, also draws optimal in dashed green.
+            tour:             solved tour (list of city indices).
+            filepath:         output image path (folders are created).
+            optimal_solution: optimal tour; if given, drawn dashed in green.
         """
-        import matplotlib.pyplot as plt
+        os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
+        optimal_tour = optimal_solution
+        plt = require("matplotlib.pyplot", "tsp", feature="TSP drawing")
+        nx = require("networkx", "tsp", feature="TSP drawing")
 
         G = self._build_graph()
         pos = (
@@ -643,6 +807,8 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         print(f"Solution saved to {filepath}")
 
     def _build_graph(self) -> nx.Graph:
+        """Complete graph on the cities with distance weights (networkx)."""
+        nx = require("networkx", "tsp", feature="TSP drawing")
         G = nx.complete_graph(self.n_cities)
         for i, j, d in G.edges(data=True):
             d["weight"] = self.distance_matrix[i][j]

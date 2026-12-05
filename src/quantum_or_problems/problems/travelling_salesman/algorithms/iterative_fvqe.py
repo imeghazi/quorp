@@ -48,7 +48,6 @@ class IterativeFVQE:
         round_lengths = []
         round_best_costs = []
         best_result = None
-        best_counts = None
 
         for round_idx in range(n_rounds):
             result = self.fvqe.run(
@@ -72,7 +71,6 @@ class IterativeFVQE:
                 or result.final_best_cost < best_result.final_best_cost
             ):
                 best_result = result
-                best_counts = result.final_counts
             if self.round_improvement_base == "best_sol":
                 tour = self.problem.decode(result.final_best_bitstring)
                 move = best_improving_2opt_move(tour, self.problem.distance_matrix)
@@ -92,7 +90,6 @@ class IterativeFVQE:
             self._moves.append(move)
 
         best_result.histories = merged_histories
-        best_result.counts = best_counts
         best_result.extra = {
             "num_rounds_used": len(round_lengths),
             "round_lengths": round_lengths,

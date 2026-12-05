@@ -7,11 +7,20 @@ import json
 import numpy as np
 import polars as pl
 
-GROUP_KEYS = ["config_id", "algorithm", "problem_name", "problem_size", "instance_id"]
+# One row of aggregate() per (experiment, algorithm, instance); run_tag and
+# experiment are used when present (load_results), so several runs or
+# experiments loaded together are never mixed up.
+GROUP_KEYS = ["run_tag", "experiment", "algorithm", "problem_size", "instance_id"]
+
+
+def _keys(df: pl.DataFrame, keys) -> list[str]:
+    return [k for k in keys if k in df.columns]
 
 # colonne run-level -> suffixe des colonnes mean_/std_ produites par aggregate()
 MEAN_STD = {
     "final_best_cost": "best_cost",
+    "gap_pct": "gap_pct",
+    "num_qubits": "qubits",
     "time_to_solution": "time",
     "approx_ratio": "approx_ratio",
     "random_adj_ratio": "random_adj_ratio",
@@ -63,7 +72,9 @@ def _convergence(row: dict, threshold_ratio: float, patience: int, rel_tol: floa
     rm = np.minimum.accumulate(np.asarray(h, dtype=float))
     n = len(rm)
 
-    hit = np.flatnonzero(rm <= threshold_ratio * row["optimal_cost"])
+    # Without an optimum (none known or computed), no threshold: null.
+    optimal = row["optimal_cost"]
+    hit = np.flatnonzero(rm <= threshold_ratio * optimal) if optimal is not None else np.array([])
     iter_to_threshold = int(hit[0]) + 1 if hit.size else None
 
     prev = rm[:-1]
@@ -112,6 +123,9 @@ def add_run_metrics(
 
     Les temps sont une approximation : time_to_solution * iter / n_iterations
     (temps supposé uniforme par itération).
+
+    Runs sans optimal_cost (aucun optimum connu ni calculé) : les métriques
+    relatives à l'optimum sont nulles, les autres (stabilisation) restent.
     """
     best, opt = pl.col("final_best_cost"), pl.col("optimal_cost")
 
@@ -163,7 +177,8 @@ def add_run_metrics(
 
 def aggregate(df: pl.DataFrame) -> pl.DataFrame:
     """
-    Une ligne par (config_id, algorithm, problem_name, problem_size, instance_id).
+    Une ligne par (run_tag, experiment, algorithm, problem_size, instance_id)
+    (run_tag / experiment seulement si présents).
     Pour chaque colonne de MEAN_STD présente : mean_<x>, std_<x>.
     Pour chaque colonne de RATES présente : compteur et taux.
     """
@@ -183,17 +198,19 @@ def aggregate(df: pl.DataFrame) -> pl.DataFrame:
                 pl.col(col).sum().alias(n_name),
                 pl.col(col).mean().alias(rate_name),
             ]
-    return df.group_by(GROUP_KEYS).agg(aggs).sort(GROUP_KEYS)
+    keys = _keys(df, GROUP_KEYS)
+    return df.group_by(keys).agg(aggs).sort(keys)
 
 
 def summarize(
     stats: pl.DataFrame,
-    by: tuple[str, ...] | list[str] = ("config_id", "algorithm", "problem_name"),
+    by: tuple[str, ...] | list[str] = ("algorithm", "problem_size"),
 ) -> pl.DataFrame:
     """
     Agrège la table `stats` (sortie de aggregate) sur les instances.
-    Moyenne des mean_* et des taux, somme de n_runs, et pour chaque taux
-    le nombre d'instances à 100 % / avec au moins un succès.
+    Moyenne (overall_*) et écart-type entre instances (std_overall_*) des
+    mean_* et des taux, somme de n_runs, et pour chaque taux le nombre
+    d'instances à 100 % / avec au moins un succès.
     Remplace aussi la cellule "agg_by_algo" : summarize(stats, by=["algorithm"]).
     """
     mean_cols = [c for c in stats.columns if c.startswith("mean_")]
@@ -201,9 +218,11 @@ def summarize(
 
     aggs = [pl.col("n_runs").sum(), pl.len().alias("n_instances")]
     aggs += [pl.col(c).mean().alias(f"overall_{c}") for c in mean_cols + rate_cols]
+    aggs += [pl.col(c).std().alias(f"std_overall_{c}") for c in mean_cols + rate_cols]
     for r in rate_cols:
         aggs += [
             (pl.col(r) == 1.0).sum().alias(f"n_instances_{r}_100pct"),
             (pl.col(r) > 0.0).sum().alias(f"n_instances_{r}_any"),
         ]
-    return stats.group_by(list(by)).agg(aggs).sort(list(by))
+    keys = _keys(stats, by)
+    return stats.group_by(keys).agg(aggs).sort(keys)

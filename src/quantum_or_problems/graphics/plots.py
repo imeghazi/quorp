@@ -10,10 +10,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import matplotlib.pyplot as plt
+from typing import TYPE_CHECKING
+
 import polars as pl
 
+from quantum_or_problems._optional import require
 from quantum_or_problems.analysis.utils import aggregate_over
+
+if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
+
+
+def _plt():
+    """matplotlib.pyplot, loaded on first use (extra: analysis)."""
+    return require("matplotlib.pyplot", "analysis", feature="Plotting")
 
 VARIANT_SUFFIXES = ("exact", "estimated")
 
@@ -112,7 +122,7 @@ class ColorRegistry:
     def color_for(self, series_name: str) -> tuple:
         base, _ = split_series_name(series_name)
         if base not in self._base_colors:
-            cmap = plt.get_cmap(self.cmap_name)
+            cmap = _plt().get_cmap(self.cmap_name)
             idx = len(self._base_colors) % cmap.N
             self._base_colors[base] = cmap(idx)
         return self._base_colors[base]
@@ -144,9 +154,9 @@ def plot_lines(
     registry = registry or ColorRegistry()
     own_fig = ax is None
     if own_fig:
-        fig, ax = plt.subplots(figsize=(8, 5))
+        fig, ax = _plt().subplots(figsize=(8, 5))
 
-    pivot_df = df.pivot(index=x_col, columns=series_col, values=value_col).sort(x_col)
+    pivot_df = df.pivot(on=series_col, index=x_col, values=value_col).sort(x_col)
     x = pivot_df[x_col].to_numpy()
     series_names = [c for c in pivot_df.columns if c != x_col]
 
@@ -198,13 +208,13 @@ def plot_grouped_bar(
     registry = registry or ColorRegistry()
     own_fig = ax is None
     if own_fig:
-        fig, ax = plt.subplots(figsize=(10, 5))
+        fig, ax = _plt().subplots(figsize=(10, 5))
 
     if filter_col is not None:
         df = df.filter(pl.col(filter_col) == filter_value)
 
     pivot_df = (
-        df.pivot(index=index_col, columns=series_col, values=value_col)
+        df.pivot(on=series_col, index=index_col, values=value_col)
         .sort(index_col)
         .fill_null(0.0)
     )
@@ -268,7 +278,7 @@ def plot_bar(
     registry = registry or ColorRegistry()
     own_fig = ax is None
     if own_fig:
-        fig, ax = plt.subplots(figsize=(10, 5))
+        fig, ax = _plt().subplots(figsize=(10, 5))
 
     if filter_col is not None:
         df = df.filter(pl.col(filter_col) == filter_value)
@@ -315,3 +325,80 @@ def plot_bar(
             fig.savefig(save_path, dpi=300, bbox_inches="tight")
         return fig, ax
     return ax
+
+
+def plot_vs_size(
+    df: pl.DataFrame,
+    metrics: list[tuple],
+    *,
+    x_col: str = "problem_size",
+    series_col: str = "algorithm",
+    xlabel: str = "Instance size",
+    ncols: int = 3,
+    registry: ColorRegistry | None = None,
+    title: str = "",
+    save_path: str | None = None,
+):
+    """
+    Evolution of several metrics with the instance size: one panel per
+    metric, x = size, one line per series (e.g. algorithm), with an error
+    band when a std column is given.
+
+    Args:
+        df:      one row per (series, size), e.g. stats.summarize(...,
+                 by=["algorithm", "problem_size"]).
+        metrics: (value_col, std_col or None, ylabel[, option]) per panel,
+                 option "log" (log scale) or "rate" (values in [0, 1]);
+                 panels whose column is missing or all null are skipped.
+                 Error bands are clipped at 0 (and at 1 for rates).
+        registry: shared ColorRegistry so a series keeps its color everywhere.
+
+    Returns:
+        (fig, axes).
+    """
+    plt = _plt()
+    import numpy as np
+
+    registry = registry or ColorRegistry()
+    metrics = [m for m in metrics if m[0] in df.columns and df[m[0]].drop_nulls().len() > 0]
+    if not metrics:
+        raise ValueError("None of the metrics is present in the table.")
+    nrows = -(-len(metrics) // ncols)
+    ncols = min(ncols, len(metrics))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5.5 * ncols, 4 * nrows), squeeze=False)
+    for ax, metric in zip(axes.flat, metrics):
+        col, std_col, ylabel = metric[:3]
+        option = metric[3] if len(metric) > 3 else None
+        log, rate = option == "log", option == "rate"
+        for (name,), sub in df.sort(x_col).group_by(series_col, maintain_order=True):
+            sub = sub.filter(pl.col(col).is_not_null())
+            if sub.is_empty():
+                continue
+            color = registry.color_for(str(name))
+            x, y = sub[x_col].to_numpy(), sub[col].to_numpy().astype(float)
+            ax.plot(x, y, marker="o", color=color, label=str(name))
+            if std_col and std_col in sub.columns:
+                s = sub[std_col].fill_null(0).to_numpy().astype(float)
+                low = np.maximum(y - s, 1e-12 if log else 0.0)
+                high = np.minimum(y + s, 1.0) if rate else y + s
+                ax.fill_between(x, low, high, color=color, alpha=0.15)
+        ax.set(xlabel=xlabel, ylabel=ylabel)
+        sizes = sorted(df[x_col].drop_nulls().unique().to_list())
+        if len(sizes) <= 15:  # one tick per size present
+            ax.set_xticks(sizes)
+        if rate:
+            ax.set_ylim(-0.03, 1.03)
+        if log:
+            ax.set_yscale("log")
+        ax.grid(True, linestyle="--", alpha=0.6)
+    for ax in list(axes.flat)[len(metrics):]:
+        ax.set_visible(False)
+    handles, labels = axes.flat[0].get_legend_handles_labels()
+    fig.legend(handles, labels, title=series_col, loc="upper center",
+               ncol=min(len(labels), 5), bbox_to_anchor=(0.5, 1.0))
+    if title:
+        fig.suptitle(title, y=1.04)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    if save_path:
+        fig.savefig(save_path, dpi=200, bbox_inches="tight")
+    return fig, axes

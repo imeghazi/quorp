@@ -23,9 +23,7 @@ class MillerEncoding(TSPEncoding):
     recursive suffix-and-base construction to guarantee O(1) dilation.
     """
 
-    @property
-    def name(self) -> str:
-        return "miller"
+    name = "miller"
 
     def num_qubits(self, n_cities: int) -> int:
         """

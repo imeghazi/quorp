@@ -1,34 +1,23 @@
 """
-scripts/solve_cheeger.py
+scripts/bench_cheeger.py
 
 Solve a single Cheeger Cut instance using FVQE.
-Compares with classical random baseline.
+Compares with classical random baseline (--output verbose).
 
 Usage:
-    python scripts/solve_cheeger.py --n 10 --iters 100 --local
-    python scripts/solve_cheeger.py --file graphs/karate.txt --iters 100 --local
-    python scripts/solve_cheeger.py --file graphs/graph.txt --iters 50 --local --output verbose
-    python scripts/solve_cheeger.py --file graphs/graph.txt --iters 100 --remote --token YOUR_TOKEN
+    python scripts/bench_cheeger.py --n 10 --iters 100
+    python scripts/bench_cheeger.py --file graphs/karate.txt --iters 100 --runner aer
+    python scripts/bench_cheeger.py --file graphs/graph.txt --iters 50 --output verbose --save out/cheeger.csv
 """
 
 import argparse
 import os
-from datetime import datetime
 
 from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.core.output import OutputLevel
-from quantum_or_lib.runners import (
-    AerRunner,
-    NumpyFastRunner,
-)
 
+from quantum_or_problems.experiments.runners import RUNNER_NAMES, make_runner
 from quantum_or_problems.problems.cheeger.problem import CheegerProblem
-from quantum_or_problems.ansatz.ansatz_test import one_layer_brickwork_ansatz
-
-RUNNER = {
-    "aer": AerRunner,
-    "numpy": NumpyFastRunner,
-}
 
 # ---------------------------------------------------------------------------
 # CLI
@@ -43,7 +32,7 @@ def parse_args():
     )
     source.add_argument("--file", type=str, help="Path to a graph file (adjacency list format).")
 
-    parser.add_argument("--runner", default="numpy", choices=list(RUNNER.keys()))
+    parser.add_argument("--runner", default="numpy", choices=RUNNER_NAMES)
     parser.add_argument(
         "--iters", type=int, default=100, help="FVQE iterations (default: 100)."
     )
@@ -75,6 +64,7 @@ def parse_args():
     parser.add_argument(
         "--output", default="compact", choices=["compact", "verbose", "debug"]
     )
+    parser.add_argument("--save", metavar="CSV", help="Append the result as a row to this CSV.")
     return parser.parse_args()
 
 # ---------------------------------------------------------------------------
@@ -115,12 +105,16 @@ def main():
     args = parse_args()
     level = OutputLevel(args.output)
 
-    if args.runner == "aer":
-        runner = AerRunner(
-            max_parallel_threads=args.max_threads, max_memory_mb=args.max_memory
+    if args.runner in ("aer", "aer_mps"):
+        runner = make_runner(
+            {
+                "name": args.runner,
+                "max_parallel_threads": args.max_threads,
+                "max_memory_mb": args.max_memory,
+            }
         )
     else:
-        runner = RUNNER[args.runner]()
+        runner = make_runner(args.runner)
 
     # Problem
     if args.file:
@@ -149,38 +143,29 @@ def main():
     # Run FVQE
     algorithm = FVQE(problem=problem, runner=runner)
 
-    # Build circuit info (for debug output)
-    try:
-        circuit = FVQE.build_circuit(
-            n_qubits=problem.num_qubits,
-            ansatz=one_layer_brickwork_ansatz,
-        )
-        if level.value >= OutputLevel.DEBUG.value:
-            print(f"\nCircuit preview:")
-            print(circuit.native)
-    except Exception as e:
-        if level.value >= OutputLevel.DEBUG.value:
-            print(f"\nNote: Circuit preview unavailable ({e})")
+    # Circuit preview (debug output)
+    if level == OutputLevel.DEBUG:
+        print("\nCircuit preview:")
+        print(algorithm.build_circuit(problem.get_initial_params(1), p=1))
 
     result = algorithm.run(
         p=1,
         max_eval=args.iters,
         num_shots=args.shots,
         output_level=level,
-        ansatz=one_layer_brickwork_ansatz,
     )
 
     # Decode best solution
-    S = problem.decode(result.best_bitstring)
-    cost = problem.cost(result.best_bitstring)
+    S = problem.decode(result.final_best_bitstring)
+    cost = problem.cost(S)
 
     # Feasibility check
-    is_feasible = problem.is_feasible(result.best_bitstring, args.threshold)
+    is_feasible = problem.is_feasible(result.final_best_bitstring, args.threshold)
 
     print("\n=== RESULTS ===")
     print(f"{'':25s}  {'Value'}")
     print(f"{'─' * 35}")
-    print(f"{'Best bitstring':25s}  {result.best_bitstring:>10}")
+    print(f"{'Best bitstring':25s}  {result.final_best_bitstring:>10}")
     print(f"{'Partition S':25s}  {sorted(S)}")
     print(f"{'Partition size':25s}  {len(S)}")
     print(f"{'Cheeger ratio':25s}  {cost:>10.4f}")
@@ -195,7 +180,7 @@ def main():
     print(f"\nBest solution : {problem.format_solution(S)}")
 
     # Compare with random baseline (simple heuristic)
-    if level.value >= OutputLevel.VERBOSE.value:
+    if level in (OutputLevel.VERBOSE, OutputLevel.DEBUG):
         import random
 
         print("\n=== RANDOM BASELINE ===")
@@ -222,18 +207,11 @@ def main():
         print(f"{'Improvement':25s}  {(1 - cost/best_random_cost)*100:>10.2f}%")
 
     # Export CSV
-    reponse = input("\n> Export results as CSV ? (y/n) : ").strip().lower()
-    if reponse in ["y", "yes", "o", "oui"]:
-        ts_file = datetime.now().strftime("%Y-%m-%d_%Hh%M")
-        nom_fichier = f"solve_cheeger_{ts_file}.csv"
-        chemin_complet = os.path.join("experiments", nom_fichier)
-
-        os.makedirs("experiments", exist_ok=True)
-
+    if args.save:
+        os.makedirs(os.path.dirname(os.path.abspath(args.save)), exist_ok=True)
         instance_info = args.file or f"ER-{args.n}-seed{args.seed}"
-
         result.to_csv(
-            filepath=chemin_complet,
+            filepath=args.save,
             metadata={
                 "instance_id": instance_info,
                 "problem": "CheegerCut",
@@ -245,19 +223,8 @@ def main():
                 "is_feasible": is_feasible,
             },
         )
-        print(f"Results exported to {chemin_complet}")
+        print(f"Results exported to {args.save}")
 
-    # Visualization
-    reponse = input("\n> Draw best solution found ? (y/n) : ").strip().lower()
-    if reponse in ["y", "yes", "o", "oui"]:
-        try:
-            problem.draw_solution(
-                S,
-                filepath="./img/cheeger_solution.png",
-            )
-            print(f"Solution saved to ./img/cheeger_solution.png")
-        except NotImplementedError:
-            print("Visualization not yet implemented for this problem.")
 
 if __name__ == "__main__":
     main()

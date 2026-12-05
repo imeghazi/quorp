@@ -1,4 +1,4 @@
-"""
+r"""
 cheeger_problem/cheeger.py
 
 Cheeger Cut Problem encoded for quantum solving with FVQE.
@@ -14,6 +14,8 @@ import numpy as np
 
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
+
+from quantum_or_problems.ansatz.ansatz_test import one_layer_brickwork_ansatz
 
 class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
     """
@@ -61,6 +63,7 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
         self.n_vertices = n_vertices
 
         # Cache for computed costs to avoid redundant calculations
+        # (keyed by the frozen partition S).
         self._cost_cache = {}
 
     #####################################################################################
@@ -104,12 +107,12 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
         return 1
 
     def get_ansatz(self):
-        """Returns the ansatz from the encoding."""
-        return "hardware_efficient"
+        """Ansatz callable(qc, theta, num_qubits, p): one-layer brickwork."""
+        return one_layer_brickwork_ansatz
 
     def get_ansatz_parameters(self) -> dict:
         """Initial parameters for the ansatz."""
-        return {"initial_params": self.initial_params(p=1)}
+        return {"initial_params": self.get_initial_params(p=1)}
 
     def get_initial_params(self, p: int) -> np.ndarray:
         """
@@ -156,7 +159,7 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
 
         # If threshold provided, check cost
         if threshold is not None:
-            cost = self.cost(bitstring)
+            cost = self.cost(S)
             if cost >= threshold:
                 return False
 
@@ -166,6 +169,7 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
         self,
         S: set,
         filepath: str = "./img/cheeger_solution.png",
+        optimal_solution: set | None = None,
     ):
         """
         Draws the graph with the partition solution highlighted.
@@ -173,6 +177,7 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
         Args:
             S: Partition set (1-indexed vertices).
             filepath: Output image path.
+            optimal_solution: optimal partition to show alongside.
         """
         raise NotImplementedError(
             "Visualization requires matplotlib + networkx. "
@@ -220,7 +225,7 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
         return S
 
     def compute_cost(self, S: set) -> Tuple[float, set]:
-        """
+        r"""
         Computes Cheeger cut cost for partition S.
 
         Cheeger ratio: |∂S| / min(|S|, |V\S|)
@@ -258,30 +263,23 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
 
         return (cost, S)
 
-    def cost(self, bitstring: str) -> float:
+    def cost(self, S: set) -> float:
         """
-        Computes Cheeger cut cost for a bitstring solution.
+        Computes Cheeger cut cost of a decoded solution (a partition, as
+        returned by decode()): algorithms call cost(decode(bitstring)).
 
         Cached for efficiency when evaluating multiple measurements.
 
         Args:
-            bitstring: Binary measurement string (length = n-1).
+            S: Partition set of vertices (1-indexed).
 
         Returns:
             Cheeger cut ratio.
         """
-        # Check cache first
-        if bitstring in self._cost_cache:
-            return self._cost_cache[bitstring]
-
-        # Decode and compute
-        S = self.decode(bitstring)
-        cost, _ = self.compute_cost(S)
-
-        # Cache result
-        self._cost_cache[bitstring] = cost
-
-        return cost
+        key = frozenset(S)
+        if key not in self._cost_cache:
+            self._cost_cache[key] = self.compute_cost(S)[0]
+        return self._cost_cache[key]
 
     def clear_cache(self):
         """Clear the cost cache."""
@@ -362,7 +360,7 @@ class CheegerProblem(QuantumOptimizationProblem, FVQEMixin):
         """Placeholder for exact solver (NP-hard problem)."""
         raise NotImplementedError(
             "Exact solver not feasible for NP-hard Cheeger cut. "
-            f"Use solve_classically_approximate() for heuristic solutions."
+            "Use solve_classically_approximate() for heuristic solutions."
         )
 
     #####################################################################################

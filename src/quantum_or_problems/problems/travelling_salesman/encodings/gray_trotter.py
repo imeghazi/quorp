@@ -33,9 +33,8 @@ class GrayTrotterEncoding(TSPEncoding):
     using the Evan-Steinhaus–Johnson–Trotter algorithm.
     """
 
-    @property
-    def name(self) -> str:
-        return "gray_trotter"
+    name = "gray_trotter"
+    aliases = ("graytrotter",)
 
     def num_qubits(self, n_cities: int) -> int:
         """Requires ceil(log2(n!)) qubits."""

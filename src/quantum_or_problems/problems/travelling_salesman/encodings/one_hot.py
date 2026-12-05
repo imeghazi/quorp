@@ -19,9 +19,7 @@ class OneHotEncoding(TSPEncoding):
     Uses n² qubits — not all bitstrings are valid tours.
     """
 
-    @property
-    def name(self) -> str:
-        return "one_hot"
+    name = "one_hot"
 
     def num_qubits(self, n_cities: int) -> int:
         return pow(n_cities, 2)

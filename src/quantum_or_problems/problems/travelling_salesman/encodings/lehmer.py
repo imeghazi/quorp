@@ -21,9 +21,7 @@ class LehmerEncoding(TSPEncoding):
     Uses ceil(log2(n!)) qubits — compact but not all bitstrings are valid tours.
     """
 
-    @property
-    def name(self) -> str:
-        return "lehmer"
+    name = "lehmer"
 
     def num_qubits(self, n_cities: int) -> int:
         return math.ceil(math.log2(math.factorial(n_cities)))

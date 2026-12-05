@@ -19,9 +19,11 @@ class RandomTSP(TSPEncoding):
         self._half_bits = (bits + 1) // 2
         self._mask = (1 << self._half_bits) - 1
 
-    @property
-    def name(self) -> str:
-        return "random"
+    name = "random"
+
+    @classmethod
+    def create(cls, n_cities: int):
+        return cls(n_cities)
 
     def num_qubits(self, n_cities):
         return math.ceil(math.log2(math.factorial(n_cities)))

@@ -1,13 +1,15 @@
 """
-quantum_or_problems/analysis/merge_parquet.py
+quantum_or_problems/analysis/utils.py
 
+Helpers to load, merge and reshape experiment run records for analysis.
 """
 
+import glob
+import os
 import re
 
 import polars as pl
-from quantum_or_lib.benchmarking import io
-from quantum_or_lib.benchmarking.config import OutputFormat
+from quantum_or_lib.experiments import read_merged
 
 
 def n_cities_from_instance_id(instance_id: str) -> int:
@@ -25,46 +27,11 @@ def seed_from_instance_id(instance_id: str) -> int | None:
 
 
 def encoding_from_algorithm(algorithm: str) -> str:
-    """'FVQE-lehmer-noCX' -> 'lehmer'"""
+    """'FVQE-lehmer' (or 'IterativeFVQE-lehmer-num_shots=100') -> 'lehmer'"""
     parts = algorithm.split("-")
     if len(parts) < 2:
         raise ValueError(f"Cannot extract encoding from algorithm={algorithm!r}")
     return parts[1]
-
-
-def merge_experiment(
-    uid: str,
-    experiment_name: str,
-    n_shards: int,
-    output_dir: str = "./experiments/",
-    delete_shards: bool = False,
-) -> pl.DataFrame:
-    """
-    Merges all Parquet shards for a given uid/experiment_name/n_shards into
-    one run-level Parquet file. Thin wrapper around io.merge_shards, fixed
-    to Parquet since that's the only format this repo works with.
-
-    Args:
-        uid:              run identifier shared by all shards (e.g.
-                          SLURM_ARRAY_JOB_ID).
-        experiment_name:  experiment name used by the shards.
-        n_shards:         total number of shards expected (raises if any
-                          are missing — see io.merge_shards).
-        output_dir:       directory containing the shard files.
-        delete_shards:    if True, deletes individual shard files after merging.
-
-    Returns:
-        Merged run-level DataFrame, as written to disk (histories still a
-        nested struct column — see load_runs() for an analysis-ready frame).
-    """
-    return io.merge_shards(
-        output_dir=output_dir,
-        uid=uid,
-        experiment_name=experiment_name,
-        n_shards=n_shards,
-        fmt=OutputFormat.PARQUET,
-        delete_shards=delete_shards,
-    )
 
 
 def explode_indexed(
@@ -206,98 +173,296 @@ def aggregate_over(
     return result
 
 
-def load_runs(path: str) -> pl.DataFrame:
+def experiment_dirs(paths) -> list[str]:
     """
-    Loads a runs Parquet (1 row = 1 run) into an analysis-ready DataFrame:
-    histories flattened into top-level columns, encoding/n_cities/
-    instance_seed parsed from algorithm/instance_id.
+    Experiment folders designated by `paths`: experiment folders, run folders
+    (results/<run_tag>, holding one folder per experiment), glob patterns,
+    or a list of those.
+    """
+    import glob
 
-    histories is a native Parquet struct (energy_history, best_cost_history,
-    n_circuit_executions_history, counts_history) — struct.unnest() promotes
-    its fields to top-level columns directly, no JSON decoding needed.
+    from quantum_or_lib.experiments import find_manifest
+    from quantum_or_lib.io import find_shard_groups
 
-    best_cost_history stays raw (per-iteration minimum, not yet a running
-    minimum) — add_convergence_metrics() applies cum_min where needed.
+    def is_experiment(d):
+        return find_manifest(d) is not None or bool(find_shard_groups(d))
+
+    entries = paths if isinstance(paths, (list, tuple)) else [paths]
+    found = []
+    for entry in entries:
+        entry = os.path.expanduser(str(entry))
+        candidates = sorted(glob.glob(entry)) if glob.has_magic(entry) else [entry]
+        for d in candidates:
+            if not os.path.isdir(d):
+                continue
+            if is_experiment(d):
+                found.append(d)
+            else:  # a run folder
+                found.extend(
+                    os.path.join(d, sub)
+                    for sub in sorted(os.listdir(d))
+                    if os.path.isdir(os.path.join(d, sub)) and is_experiment(os.path.join(d, sub))
+                )
+    if not found:
+        raise FileNotFoundError(f"No experiment folder in {paths!r}.")
+    return list(dict.fromkeys(os.path.normpath(d) for d in found))
+
+
+def _read_kind(exp_dir: str, kind: str, schema=None, dedup_by=None) -> pl.DataFrame:
+    """
+    One artifact kind ("runs", "influence"...) of one experiment: the merged
+    file, else every shard present, read in memory (nothing is written).
+    """
+    from quantum_or_lib.io import find_shard_groups
+    from quantum_or_lib.io.frames import read_frame
+
+    try:
+        return read_merged(exp_dir, kind)
+    except FileNotFoundError:
+        pass
+    frames = []
+    for (k, ext), n in find_shard_groups(exp_dir).items():
+        if k != kind:
+            continue
+        for i in range(n):
+            path = os.path.join(exp_dir, f"{k}-{i + 1}_of_{n}.{ext}")
+            if not os.path.exists(path):
+                path = os.path.join(exp_dir, f"{k}-{i}_of_{n}.{ext}")
+            if os.path.exists(path):
+                frames.append(read_frame(path, schema=schema))
+    if not frames:
+        return pl.DataFrame()
+    df = pl.concat(frames, how="diagonal_relaxed")
+    keys = [k for k in (dedup_by or ()) if k in df.columns]
+    return df.unique(subset=keys, keep="first", maintain_order=True) if keys else df
+
+
+def _read_runs(exp_dir: str) -> pl.DataFrame:
+    """Runs of one experiment: the merged file, else every shard present (in memory)."""
+    from quantum_or_lib.experiments.records import RUN_KEY, RUNS, RUNS_SCHEMA
+
+    return _read_kind(exp_dir, RUNS, schema=RUNS_SCHEMA, dedup_by=RUN_KEY)
+
+
+def load_computation(paths, kind: str, *, dedup_by=("instance_id", "encoding")) -> pl.DataFrame:
+    """
+    Output of an experiment computation (e.g. "influence") for every
+    experiment of `paths` (same forms as load_results), in one table.
+
+    Merged files or unmerged shards; adds run_tag, experiment and the
+    experiment's name_params (e.g. size). Rows are deduplicated on
+    `dedup_by` within each experiment (a shard re-run writes them again).
+    """
+    frames = []
+    for exp_dir in experiment_dirs(paths):
+        df = _read_kind(exp_dir, kind, dedup_by=dedup_by)
+        if df.is_empty():
+            continue
+        manifest = _manifest(exp_dir)
+        cols = [
+            pl.lit(os.path.basename(os.path.dirname(exp_dir))).alias("run_tag"),
+            pl.lit(os.path.basename(exp_dir)).alias("experiment"),
+        ]
+        for key, value in (manifest.get("name_params") or {}).items():
+            if key not in df.columns:
+                cols.append(pl.lit(value).alias(key))
+        frames.append(df.with_columns(cols))
+    if not frames:
+        raise FileNotFoundError(f"No '{kind}' output under {paths!r}.")
+    return pl.concat(frames, how="diagonal_relaxed")
+
+
+def _resolve_file(path: str, exp_dir: str, spec_file: str | None) -> str:
+    """An instance path of a spec: as is, else relative to the spec's folder
+    or to a parent of the experiment folder (the folder qor ran from)."""
+    if os.path.isabs(path) or os.path.exists(path):
+        return path
+    bases = [os.path.dirname(spec_file)] if spec_file else []
+    d = os.path.abspath(exp_dir)
+    while os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+        bases.append(d)
+    for base in bases:
+        candidate = os.path.join(base, path)
+        if glob.has_magic(candidate) and glob.glob(candidate) or os.path.exists(candidate):
+            return candidate
+    return path
+
+
+def instance_loader(paths):
+    """
+    Rebuild the TSP instances of experiments, for analyses that need the
+    distances (e.g. locality). Returns a function instance_id -> TSPProblem.
+
+    Reads each experiment's manifest: with `file:` the instance files are
+    reloaded (instance id = file name without extension), otherwise random
+    instances are regenerated from their size and seed (same seed, same
+    instance). No optimum is computed.
+    """
+    from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+
+    files = {}
+    for exp_dir in experiment_dirs(paths):
+        manifest = _manifest(exp_dir)
+        extra = manifest.get("extra") or {}
+        params = (extra.get("spec") or {}).get("params") or {}
+        source = params.get("file")
+        if not source:
+            continue
+        sources = source if isinstance(source, list) else [source]
+        sources = [_resolve_file(str(s), exp_dir, extra.get("spec_file")) for s in sources]
+        for f in TSPProblem.instance_files(sources):
+            files.setdefault(os.path.splitext(os.path.basename(f))[0], f)
+            files.setdefault(os.path.basename(f), f)  # ids of older results
+
+    cache = {}
+
+    def load(instance_id: str):
+        if instance_id not in cache:
+            if instance_id in files:
+                cache[instance_id] = TSPProblem.load(file=files[instance_id])
+            else:
+                seed = seed_from_instance_id(instance_id)
+                if seed is None:
+                    raise KeyError(f"Instance {instance_id!r}: no file in the manifests, no seed in the id.")
+                cache[instance_id] = TSPProblem.load(
+                    size=n_cities_from_instance_id(instance_id), seed=seed
+                )
+        return cache[instance_id]
+
+    return load
+
+
+def _manifest(exp_dir: str) -> dict:
+    import yaml
+    from quantum_or_lib.experiments import find_manifest
+
+    path = find_manifest(exp_dir)
+    if path is None:
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def _algorithms(manifest: dict) -> dict:
+    """{label: config} from a manifest (old manifests: a list with "name")."""
+    algos = manifest.get("algorithms") or {}
+    if isinstance(algos, list):
+        algos = {a.get("name"): a for a in algos}
+    return algos
+
+
+def load_results(paths, *, algorithm_params: bool = False) -> pl.DataFrame:
+    """
+    Every run of the experiments under `paths` as one analysis-ready table
+    (1 row = 1 run), whatever their number or layout: one experiment per
+    size, random or file instances, one run or several.
+
+    Unmerged shards are read directly (nothing is written), so results can
+    be looked at while jobs still run.
+
+    Added columns:
+        run_tag, experiment     where the row comes from
+        <name params>           the experiment's grid values (e.g. size)
+        algorithm_class         e.g. "IterativeFVQE"
+        encoding                the config's `encoding` tag, if any
+        optimum_source          "opt_file" / "exact" / "ilp", null without optimum
+        gap_pct                 (final_best_cost / optimal_cost - 1) * 100,
+                                null without optimum
+    plus the history fields (energy_history, best_cost_history, ...) as
+    top-level columns. With algorithm_params=True, the configs' run/init
+    kwargs from the manifest too (num_shots, max_eval, p, ...).
 
     Args:
-        path: path to a runs Parquet file (single shard or merged).
+        paths: experiment folder(s), run folder(s) (results/<run_tag>) or
+               glob pattern(s), e.g. "results/2026120*".
+        algorithm_params: join each config's kwargs as columns.
 
     Returns:
-        DataFrame with histories unnested and encoding/n_cities/instance_seed
-        columns added.
+        The runs, sorted by experiment, algorithm, instance, run index.
     """
-    df = pl.read_parquet(path)
+    frames = []
+    for exp_dir in experiment_dirs(paths):
+        runs = _read_runs(exp_dir)
+        if runs.is_empty():
+            continue
+        manifest = _manifest(exp_dir)
+        algos = _algorithms(manifest)
+        name = os.path.basename(exp_dir)
+        cols = [
+            pl.lit(manifest.get("run_tag") or os.path.basename(os.path.dirname(exp_dir))).alias("run_tag"),
+            pl.lit(name).alias("experiment"),
+        ]
+        for key, value in (manifest.get("name_params") or {}).items():
+            if key not in runs.columns:
+                cols.append(pl.lit(value).alias(key))
+        runs = runs.with_columns(cols)
+        # Where optimal_cost comes from: computed by the method asked
+        # (optimum: exact / ilp), else a known optimum (opt file); null
+        # when the instance has no optimum.
+        params = ((manifest.get("extra") or {}).get("spec") or {}).get("params") or {}
+        method = (manifest.get("experiment") or {}).get("optimum") or params.get("optimum")
+        if "optimal_cost" in runs.columns:
+            runs = runs.with_columns(
+                pl.when(pl.col("optimal_cost").is_null()).then(pl.lit(None, dtype=pl.Utf8))
+                .otherwise(pl.lit(method or "opt_file")).alias("optimum_source")
+            )
 
+        rows = []
+        for label in runs["algorithm"].unique().to_list():
+            conf = algos.get(label) or {}
+            row = {
+                "algorithm": label,
+                "algorithm_class": conf.get("class") or label.split("-")[0],
+                "encoding": (conf.get("tags") or {}).get("encoding")
+                or (label.split("-")[1] if "-" in label else None),
+            }
+            if algorithm_params:
+                for section in ("init_kwargs", "run_kwargs"):
+                    for k, v in (conf.get(section) or {}).items():
+                        if isinstance(v, (int, float, str, bool)) or v is None:
+                            row.setdefault(k, v)
+            rows.append(row)
+        runs = runs.join(pl.DataFrame(rows), on="algorithm", how="left")
+        frames.append(runs)
+
+    if not frames:
+        return pl.DataFrame()
+    df = pl.concat(frames, how="diagonal_relaxed")
     if "histories" in df.columns:
         df = df.unnest("histories")
-
-    instance_ids = df["instance_id"].to_list()
-    algorithms = df["algorithm"].to_list()
-
-    df = df.with_columns(
-        pl.Series("encoding", [encoding_from_algorithm(a) for a in algorithms]),
-        pl.Series(
-            "n_cities",
-            [n_cities_from_instance_id(i) for i in instance_ids],
-            dtype=pl.Int64,
-        ),
-        pl.Series(
-            "instance_seed",
-            [seed_from_instance_id(i) for i in instance_ids],
-            dtype=pl.Int64,
-        ),
-    )
-
-    return df
+    if "optimal_cost" in df.columns:
+        df = df.with_columns(
+            ((pl.col("final_best_cost") / pl.col("optimal_cost") - 1) * 100).alias("gap_pct")
+        ).with_columns(  # rounding noise of an optimal run -> exactly 0
+            pl.when(pl.col("gap_pct").abs() < 1e-9).then(0.0).otherwise(pl.col("gap_pct")).alias("gap_pct")
+        )
+    sort = [c for c in ("experiment", "algorithm", "instance_id", "run_index") if c in df.columns]
+    return df.sort(sort)
 
 
-def time_to_threshold(
-    df: pl.DataFrame,
-    threshold: float = 0.05,
-    *,
-    minimize: bool = True,
-) -> pl.DataFrame:
+def load_runs(path: str) -> pl.DataFrame:
     """
-    For each row, finds the first iteration index at which
-    best_cost_history reaches within `threshold` of optimal_cost.
-
-    For minimize=True: convergence when
-        best_cost <= optimal_cost + (1 - threshold) * |optimal_cost|
-    (i.e. within threshold fraction of optimal, cost close enough to the
-    minimum). For minimize=False, the inequality is flipped.
+    load_results() plus the legacy columns n_cities (= problem_size) and
+    instance_seed (parsed from random instance ids, null for files).
 
     Args:
-        df:        DataFrame with "histories" (struct containing
-                   "best_cost_history") and "optimal_cost" columns.
-        threshold: convergence fraction, e.g. 0.95.
-        minimize:  whether lower best_cost is better.
-
-    Returns:
-        df with an added "time_to_threshold" column (Int64, null if the
-        threshold is never reached).
+        path: experiment folder, run folder, pattern, or a runs Parquet file.
     """
-
-    def _find_index(struct_val: dict, optimal: float) -> int | None:
-        history = struct_val["best_cost_history"]
-        if history is None or optimal is None:
-            return None
-        cost_limit = (1 + threshold) * optimal
-        for i, cost in enumerate(history):
-            if cost is None:
-                continue
-            if minimize:
-                if cost <= cost_limit:
-                    return i
-            else:
-                if cost >= cost_limit:
-                    return i
-        return None
-
-    return df.with_columns(
-        pl.struct(["histories", "optimal_cost"])
-        .map_elements(
-            lambda s: _find_index(s["histories"], s["optimal_cost"]),
-            return_dtype=pl.Int64,
+    if os.path.isfile(path):
+        df = pl.read_parquet(path)
+        if "histories" in df.columns:
+            df = df.unnest("histories")
+        df = df.with_columns(
+            pl.Series("encoding", [encoding_from_algorithm(a) for a in df["algorithm"].to_list()])
         )
-        .alias("time_to_threshold")
+    else:
+        df = load_results(path)
+    return df.with_columns(
+        pl.col("problem_size").cast(pl.Int64).alias("n_cities"),
+        pl.Series(
+            "instance_seed",
+            [seed_from_instance_id(i) for i in df["instance_id"].to_list()],
+            dtype=pl.Int64,
+        ),
     )

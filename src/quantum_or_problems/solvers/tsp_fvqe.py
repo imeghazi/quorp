@@ -1,0 +1,58 @@
+"""
+quantum_or_problems/solvers/tsp_fvqe.py
+
+FVQE on one TSP instance with a chosen encoding, compared with the optimum
+(known from --opt-file, or computed with --optimum exact|ilp).
+
+    qor solve tsp-fvqe --size 6 --encoding lehmer --optimum exact
+    qor solve tsp-fvqe --size 6 --seed 3 --encoding miller --iters 200 --shots 200
+    qor solve tsp-fvqe --file instances/burma14.tsp --opt-file instances/burma14.opt.tour --encoding truncated_group
+    qor solve tsp-fvqe --size 8 --encoding group --runner aer_mps --draw img/fvqe.png
+"""
+
+from quantum_or_lib.algorithms import FVQE
+from quantum_or_lib.core.output import OutputLevel
+
+from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quantum_or_problems.solvers._common import (
+    add_instance_args,
+    add_run_args,
+    optimum,
+    report,
+    runner_from_args,
+)
+
+DESCRIPTION = "FVQE on one TSP instance."
+
+
+def add_args(parser):
+    add_instance_args(parser)
+    add_run_args(parser)
+    parser.add_argument("--encoding", default="lehmer", choices=TSPEncoding.available())
+    parser.add_argument("--iters", type=int, default=100, help="Max FVQE iterations.")
+    parser.add_argument("--shots", type=int, default=100, help="Shots per circuit.")
+    parser.add_argument("--p", type=int, default=1, help="Ansatz layers.")
+
+
+def run(args):
+    level = OutputLevel(args.output)
+
+    problem = TSPProblem.load(
+        size=args.size, seed=args.seed, file=args.file, opt_file=args.opt_file, encoding=args.encoding
+    )
+    print(f"{problem.instance_id}: {problem.n_cities} cities, "
+          f"{problem.encoding.name} encoding, {problem.num_qubits} qubits")
+
+    exact = optimum(problem, args)
+
+    algorithm = FVQE(problem=problem, runner=runner_from_args(args))
+    result = algorithm.run(
+        p=args.p,
+        max_eval=args.iters,
+        num_shots=args.shots,
+        output_level=level,
+    )
+
+    tour = problem.decode(result.final_best_bitstring)
+    report(problem, f"FVQE-{problem.encoding.name}", result, tour, exact, args)

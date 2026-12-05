@@ -10,10 +10,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import polars as pl
-import pyfwht as fwht
-from quantum_or_lib.benchmarking import io as bench_io
-from quantum_or_lib.benchmarking.config import OutputFormat
+from quantum_or_lib.experiments import merge_kind, read_merged
+from quantum_or_lib.io import OutputFormat, read_frame
 from tqdm import tqdm
+
+from quantum_or_problems._optional import require
 
 
 def label_to_sign(label: str) -> tuple[int, ...]:
@@ -33,8 +34,8 @@ def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
     required_mb = (2**num_qubit * 8) / (1024**2)
     if required_mb > max_memory_mb:
         raise MemoryError(
-            f"Memory limit exceeded: {required_mb:.2f} GB required for {num_qubit} qubits "
-            f"(limit: {max_memory_mb} GB)."
+            f"Memory limit exceeded: {required_mb:.2f} MB required for {num_qubit} qubits "
+            f"(limit: {max_memory_mb} MB)."
         )
 
     evaluations = np.zeros(2**num_qubit)
@@ -44,6 +45,7 @@ def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
         decoded = encoding.decode(x_str, n_cities)
         evaluations[k] = problem.cost(decoded)
 
+    fwht = require("pyfwht", "influence", feature="Influence analysis")
     fourier_coeffs = fwht.fwht(evaluations) / (2**num_qubit)
 
     local_influences = np.zeros(num_qubit)
@@ -121,18 +123,30 @@ class InfluenceResults:
 
 
 def run_influence_study(
-    encodings: dict[str, type],
+    encodings: list[str],
     target_sizes: list[int],
     problem_generator,
     n_instances: int = 25,
     base_seed: int = 0,
     show_progress: bool = True,
+    max_memory_mb: int = 1024,
+    max_qubits: int = 24,
 ) -> InfluenceResults:
-    """Run the full exact + estimated influence study over `target_sizes`.
-
-    NOTE: encoding instantiation rules are hardcoded for now (miller/truncated/
-    group/random_tsp/one_hot). To be generalized later.
     """
+    Run the full exact + estimated influence study over `target_sizes`.
+
+    Args:
+        encodings:         encoding names (see TSPEncoding.available()).
+        target_sizes:      numbers of cities.
+        problem_generator: callable(n_cities, seed) -> TSPProblem.
+        n_instances:       instances per size (seeds base_seed, base_seed+1...).
+        max_memory_mb:     memory limit of one exact transform.
+        max_qubits:        encodings needing more qubits at a size are skipped
+                           at that size (exact influence enumerates 2^qubits
+                           bitstrings), with a warning.
+    """
+    from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+
     global_records, local_records, spectral_records = [], [], []
     total_iterations = len(target_sizes) * n_instances * len(encodings)
 
@@ -145,14 +159,16 @@ def run_influence_study(
 
     for n_cities in target_sizes:
         active_encoding = {}
-        for name, cls in encodings.items():
-            if name in ("group", "truncated", "random_tsp"):
-                active_encoding[name] = cls(n_cities)
-            elif name == "one_hot":
-                if n_cities < 5:
-                    active_encoding[name] = cls()
-            else:
-                active_encoding[name] = cls()
+        for name in encodings:
+            enc = TSPEncoding.from_name(name, n_cities)
+            if enc.num_qubits(n_cities) > max_qubits:
+                warnings.warn(
+                    f"Skipping {enc.name} at n={n_cities}: "
+                    f"{enc.num_qubits(n_cities)} qubits > max_qubits={max_qubits}."
+                )
+                progress.update(n_instances)
+                continue
+            active_encoding[enc.name] = enc
 
         sums_exact_total = {n: 0.0 for n in active_encoding}
         sums_exact_local = {
@@ -172,7 +188,7 @@ def run_influence_study(
 
             for name, enc in active_encoding.items():
                 loc_inf, weights, tot_inf = compute_total_influence(
-                    enc, n_cities, problem
+                    enc, n_cities, problem, max_memory_mb
                 )
                 loc_inf_est, tot_inf_est, _ = estimate_total_influence(
                     enc, n_cities, problem
@@ -256,28 +272,34 @@ def _append_records(
 
 
 def compute_instance_influence(
-    work_items, encodings: dict[str, object], max_memory_mb=1024
+    ctx, encodings: dict[str, object], max_memory_mb=1024
 ) -> pl.DataFrame:
     """
-    Computes exact + estimated influence and spectral weights for every
-    distinct instance present in work_items, for each encoding in
+    Experiment computation: exact + estimated influence and spectral
+    weights for every distinct instance of the shard, for each encoding in
     `encodings`.
 
-    Only iterates distinct instance_ids (like ILP ground truth), so this
-    is safe to call after sharding.by_instance: each instance is computed
+    Meant to be attached to an Experiment as a computation, e.g.
+    ``computations={"influence": partial(compute_instance_influence,
+    encodings=...)}``. The Experiment calls it with its ComputationContext
+    and writes the returned frame as ``influence-{i}_of_{n}.{fmt}``.
+
+    Only iterates distinct instance_ids (like ILP ground truth), so with
+    sharding.by_instance: each instance is computed
     exactly once in total, on whichever shard owns it, never duplicated
     or skipped.
 
     One row per (instance, encoding). Per-qubit local influences and
     per-degree spectral weights are kept as native list columns (same
-    pattern as `histories` in _record.SCHEMA) rather than exploded into
+    pattern as `histories` in experiments.records.RUNS_SCHEMA) rather than exploded into
     one row per qubit/degree — Parquet/JSON store them typed, and a single
     row per instance/encoding keeps this joinable 1:1 against the
     benchmark's own run records on instance_id. Spectral weights have no
     Monte-Carlo estimator, so only the exact ones are stored.
 
     Args:
-        work_items: this shard's WorkItem list (already sharded).
+        ctx:        ComputationContext (uses ctx.instances), or directly a
+                   list of WorkItem for standalone use.
         encodings:  mapping of encoding label -> encoding instance to
                    analyze on every instance (independent of whichever
                    encoding the instance itself was generated with).
@@ -288,9 +310,12 @@ def compute_instance_influence(
         estimate_half_width, local_influence_exact (list[float]),
         local_influence_estimated (list[float]), spectral_weights (list[float]).
     """
-    seen_instances = {}
-    for item in work_items:
-        seen_instances.setdefault(item.instance_id, item.instance)
+    if hasattr(ctx, "instances"):
+        seen_instances = ctx.instances
+    else:
+        seen_instances = {}
+        for item in ctx:
+            seen_instances.setdefault(item.instance_id, item.instance)
 
     records = []
     for instance_id, instance in seen_instances.items():
@@ -329,31 +354,52 @@ def compute_instance_influence(
                 }
             )
 
-    return pl.DataFrame(records)
+    return pl.DataFrame(records, schema=INFLUENCE_SCHEMA)
 
 
-def write_influence(
-    influence_df,
-    output_dir,
-    run_tag,
-    experiment_name,
-    shard_id,
-    n_shards,
-):
+# ---------------------------------------------------------------------------
+# Influence record schema + I/O. Lives with the influence analysis (not the
+# lib) because this schema is specific to influence records. The per-
+# experiment sub-folder and shard naming come from the shared lib io, so the
+# influence file always sits next to the run records of the same experiment.
+# ---------------------------------------------------------------------------
+
+INFLUENCE_SCHEMA = {
+    "instance_id": pl.Utf8,
+    "n_cities": pl.UInt32,
+    "encoding": pl.Utf8,
+    "total_influence_exact": pl.Float64,
+    "local_influence_exact": pl.List(pl.Float64),
+    "spectral_weights": pl.List(pl.Float64),
+    "total_influence_estimated": pl.Float64,
+    "estimate_half_width": pl.Float64,
+    "local_influence_estimated": pl.List(pl.Float64),
+}
+
+INFLUENCE_NESTED_COLUMNS = (
+    "local_influence_exact",
+    "spectral_weights",
+    "local_influence_estimated",
+)
+
+
+def read_influence(path, fmt=None) -> pl.DataFrame:
     """
-    Writes the influence DataFrame using the same directory/naming
-    convention as Benchmark's own output (see io.build_output_path), so
-    the influence file sits next to the run records and follows the same
-    shard-suffix scheme.
+    Read an influence file back into a DataFrame typed to INFLUENCE_SCHEMA.
+
+    Args:
+        path: influence file to load.
+        fmt:  OutputFormat, or None to infer from the extension.
     """
-    path = bench_io.build_path(
-        output_dir,
-        run_tag,
-        f"{experiment_name}-influence",
-        OutputFormat.PARQUET,
-        kind="influence",
-        shard_id=shard_id,
-        n_shards=n_shards,
-    )
-    influence_df.write_parquet(path)
-    return path
+    return read_frame(path, fmt, schema=INFLUENCE_SCHEMA)
+
+
+def merge_influence(exp_dir, n_shards, fmt=OutputFormat.PARQUET, delete_shards=False):
+    """Merge the influence shards of an experiment folder (generic lib merge)."""
+    return merge_kind(exp_dir, "influence", n_shards, fmt, delete_shards)
+
+
+def read_merged_influence(exp_dir, fmt=None) -> pl.DataFrame:
+    """Read the merged influence file of an experiment folder."""
+    df = read_merged(exp_dir, "influence", fmt)
+    return df.cast({k: v for k, v in INFLUENCE_SCHEMA.items() if k in df.columns})

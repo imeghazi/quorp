@@ -1,0 +1,23 @@
+# FVQE on random TSP instances, one config per encoding.
+#   qor run experiments/tsp_fvqe_encodings.yaml --set size=4 instances=2 iters=5
+name: tsp_fvqe_encodings
+builder: tsp_fvqe_encodings
+runner: { name: aer_mps }
+
+grid:
+  size: [4]
+
+params:
+  instances: 20
+  runs: 1
+  iters: 10
+  shots: 100
+  encodings: [lehmer, miller]
+
+output: { dir: results, format: parquet, level: compact }
+
+slurm:
+  time: "24:00:00"
+  cpus: 1
+  mem: 16G
+  shards: instances
