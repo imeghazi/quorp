@@ -2602,7 +2602,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#7af02ed938080e8e4e3e66afba37b64ff2207292" }
+source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#7f070ac358793e43bee7ef8a6a4be61294b46b02" }
 dependencies = [
     { name = "numpy" },
     { name = "polars" },
