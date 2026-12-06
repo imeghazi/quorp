@@ -12,6 +12,7 @@ Exact solver uses python_tsp (dynamic programming) as ground truth.
 from __future__ import annotations
 
 import os
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,6 +26,7 @@ from quantum_or_problems._optional import require
 
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
+from .tsplib_optima import tsplib_optimum
 
 if TYPE_CHECKING:
     import networkx as nx
@@ -207,6 +209,34 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         total = 0
         for i in range(self.n_cities):
             total += self.distance_matrix[tour[i]][tour[(i + 1) % self.n_cities]]
+        return total
+
+    def costs(self, bitstrings: list[str]) -> np.ndarray:
+        """
+        cost(decode(b)) for every bitstring, as one numpy operation per tour
+        position. Same values as cost(): the edges are added in the same
+        order (0 -> 1, 1 -> 2, ..., last -> 0), so the floating-point sums
+        are identical. Falls back to cost() when a tour is invalid.
+
+        Args:
+            bitstrings: measured bitstrings.
+
+        Returns:
+            Array of costs, in the order of `bitstrings`.
+        """
+        tours = [self.decode(b) for b in bitstrings]
+        n = self.n_cities
+        if not tours:
+            return np.zeros(0)
+        if any(t is None or len(t) != n for t in tours):
+            return np.array([self.cost(t) for t in tours])
+        arr = np.asarray(tours, dtype=np.intp)
+        if not (np.sort(arr, axis=1) == np.arange(n)).all():
+            return np.array([self.cost(t) for t in tours])
+        d = np.asarray(self.distance_matrix)
+        total = np.zeros(len(tours), dtype=np.result_type(d.dtype, np.float64))
+        for i in range(n):
+            total += d[arr[:, i], arr[:, (i + 1) % n]]
         return total
 
     def decode(self, bitstring: str) -> list | None:
@@ -625,6 +655,24 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
                 "cost": float(instance.cost(tour)),
                 "source": f"opt file {os.path.basename(opt_file)}",
             }
+
+        # Published TSPLIB optimum: the known optimum when there is no tour
+        # file, a cross-check of the distance conventions when there is one.
+        published = tsplib_optimum(os.path.splitext(os.path.basename(filepath))[0])
+        if published is not None:
+            if instance.known_optimum is None:
+                instance.known_optimum = {
+                    "solution": None,
+                    "tour": None,
+                    "cost": float(published),
+                    "source": "TSPLIB published optimum",
+                }
+            elif abs(instance.known_optimum["cost"] - published) > 0.5:
+                warnings.warn(
+                    f"{os.path.basename(filepath)}: the optimal tour costs "
+                    f"{instance.known_optimum['cost']:g} here, TSPLIB publishes "
+                    f"{published} (distance convention?)."
+                )
         return instance
 
     @classmethod

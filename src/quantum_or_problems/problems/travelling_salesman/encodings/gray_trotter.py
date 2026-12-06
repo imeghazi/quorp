@@ -8,6 +8,7 @@ improving ansatz expressibility.
 """
 
 import math
+from functools import lru_cache
 
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
@@ -16,12 +17,16 @@ from ._base import TSPEncoding
 
 
 def _gray_to_int(gray_str: str) -> int:
-    """Converts a Gray code binary string to its standard integer rank."""
+    """Converts a Gray code binary string to its standard integer rank.
+
+    Prefix XOR of the bits by doubling shifts (n ^= n >> 1, >> 2, >> 4, ...):
+    O(log bits) big-integer operations instead of one per bit.
+    """
     n = int(gray_str, 2)
-    mask = n >> 1
-    while mask:
-        n ^= mask
-        mask >>= 1
+    shift = 1
+    while n >> shift:
+        n ^= n >> shift
+        shift <<= 1
     return n
 
 
@@ -35,6 +40,11 @@ class GrayTrotterEncoding(TSPEncoding):
 
     name = "gray_trotter"
     aliases = ("graytrotter",)
+
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def _factorial(n: int) -> int:
+        return math.factorial(n)
 
     def num_qubits(self, n_cities: int) -> int:
         """Requires ceil(log2(n!)) qubits."""
@@ -55,44 +65,35 @@ class GrayTrotterEncoding(TSPEncoding):
         rank = _gray_to_int(bitstring)
 
         # 2. Modulo factorial to safely map out-of-bounds measurements
-        nb_soluce = math.factorial(n_cities)
-        rank = rank % nb_soluce
+        rank = rank % self._factorial(n_cities)
 
-        # 3. Trotter rank-to-permutation O(n^2)
-        dt = np.dtype([("pos", "int"), ("sens", "bool")])
-        permu = np.zeros(n_cities, dtype=int)
-        pos = np.zeros(n_cities, dtype=dt)
-
-        # Precompute positions and directions
+        # 3. Trotter rank-to-permutation O(n^2), on plain lists
+        positions = [0] * n_cities
+        forward = [False] * n_cities
         for i in range(n_cities, 0, -1):
             q = rank // i
-            pos[i - 1]["pos"] = rank - (q * i)  # Equivalent to rank % i
-            pos[i - 1]["sens"] = q % 2 == 0
+            positions[i - 1] = rank - (q * i)  # Equivalent to rank % i
+            forward[i - 1] = q % 2 == 0
             rank = q
 
-        # Construct the permutation
+        permu = [0] * n_cities
         for i in range(n_cities - 1, -1, -1):
-            if pos[i]["sens"]:
-                real_pos = n_cities - 1
-                j = 0
-                sens = -1
+            if forward[i]:
+                real_pos, sens = n_cities - 1, -1
             else:
-                real_pos = 0
-                j = 0
-                sens = 1
+                real_pos, sens = 0, 1
+            target, j = positions[i], 0
 
-            # Note: permu initialized to 0 acts as the "empty" marker.
+            # permu initialized to 0 acts as the "empty" marker.
             # City 0 is placed last, neatly overwriting the final 0 marker.
-            while j != pos[i]["pos"] or permu[real_pos] != 0:
-                if permu[real_pos] != 0:
-                    real_pos += sens
-                else:
-                    real_pos += sens
+            while j != target or permu[real_pos] != 0:
+                if permu[real_pos] == 0:
                     j += 1
+                real_pos += sens
 
             permu[real_pos] = i
 
-        return permu.tolist()
+        return permu
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

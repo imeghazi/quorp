@@ -37,6 +37,12 @@ def add_args(parser):
     parser.add_argument("--p", type=int, default=1, help="Ansatz layers.")
     parser.add_argument("--tol", type=float, default=None, help="Plateau tolerance (early stop).")
     parser.add_argument("--patience", type=int, default=10, help="Plateau detection window.")
+    parser.add_argument("--plateau", default="energy", choices=["energy", "best"],
+                        help="Plateau watches the mean energy (default) or the best cost found.")
+    parser.add_argument("--round-patience", type=int, default=None,
+                        help="Stop after this many rounds without a better overall best.")
+    parser.add_argument("--max-total-iters", type=int, default=None,
+                        help="Cap on FVQE iterations summed over all rounds.")
     parser.add_argument("--improvement-base", default="best_sol",
                         help="IterativeFVQE round_improvement_base (default: best_sol).")
 
@@ -64,9 +70,15 @@ def run(args):
         num_shots=args.shots,
         tol=args.tol,
         patience=args.patience,
+        plateau=args.plateau,
+        round_patience=args.round_patience,
+        max_total_iters=args.max_total_iters,
         output_level=level,
     )
 
     # The 2-opt moves change the meaning of bitstrings: decode with the algorithm.
     tour = algorithm.decode(result.final_best_bitstring)
+    print(f"Stop: {result.extra['stop_reason']} after {result.extra['num_rounds_used']} rounds "
+          f"(best at round {result.extra['best_round']}), "
+          f"rounds: {result.extra['round_stop_reasons']}")
     report(problem, f"IterativeFVQE-{problem.encoding.name}", result, tour, exact, args)

@@ -1,0 +1,33 @@
+# K_max pilot (block F): IterativeFVQE + Miller on 3 small TSPLIB instances.
+#
+# One run at K_max = 200 (rounds: 201) per (instance, seed) is enough: runs
+# are seeded per (instance, run), so the first K+1 stages of this run ARE the
+# K_max = K run. From extra.round_best_costs / round_lengths read, for
+# K in {20, 50, 100, 200}: best cost over stages 0..K and iterations spent.
+#
+#   qor submit experiments/tsplib_kmax_pilot.yaml --dry-run
+#   qor submit experiments/tsplib_kmax_pilot.yaml
+name: tsplib_kmax_pilot
+builder: tsp_ifvqe_encodings
+runner: numpy
+
+params:
+  file: [instances/tsplib/gr24.tsp, instances/tsplib/fri26.tsp, instances/tsplib/bayg29.tsp]
+  opt_file: auto            # tour files; else the published TSPLIB optimum
+  runs: 5                   # seeds per instance
+  run_seed: 0
+  iters: 1000               # T_max per stage
+  shots: 200
+  rounds: 201               # K_max = 200 moves
+  tol: 0.01                 # plateau (energy), as in previous runs
+  patience: 50
+  encodings: [miller]
+  baseline_encodings: []
+
+output: { dir: results, format: parquet, level: compact }
+
+slurm:                      # partition/account/mail come from .env
+  time: "48:00:00"
+  cpus: 1
+  mem: 4G
+  shards: instance_runs     # one task per (instance, seed)

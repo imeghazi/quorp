@@ -14,6 +14,8 @@ __pycache__/
 .env
 
 
+notes.md
+
 img/*
 !/img/.gitkeep
 .python-version

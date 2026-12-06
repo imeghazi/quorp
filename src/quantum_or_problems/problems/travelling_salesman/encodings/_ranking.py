@@ -209,13 +209,13 @@ def gray_digit(code: str, offset: int) -> int:
     Digit stored in a Gray-coded block whose first `offset` words are unused.
 
     The word of Gray index i (i >= offset) stores i - offset; an unused word
-    (i < offset) reads as 0. Computed directly, O(bits), no lookup table.
+    (i < offset) reads as 0. Computed directly, O(log bits), no lookup table.
     """
-    g = int(code, 2) if code else 0
-    index = 0
-    while g:
-        index ^= g
-        g >>= 1
+    index = int(code, 2) if code else 0
+    shift = 1
+    while index >> shift:
+        index ^= index >> shift
+        shift <<= 1
     return index - offset if index >= offset else 0
 
 
@@ -240,6 +240,12 @@ class RankingFormat:
             prod *= r
             weights.append(self.size // prod)
         self.weights = weights
+        spans, pos = [], 0
+        for width, offset, weight in zip(self.fmt, self.offsets, self.weights):
+            if width:  # a 0-bit block always holds digit 0
+                spans.append((pos, pos + width, offset, weight))
+            pos += width
+        self._spans = spans
 
     @property
     def num_bits(self) -> int:
@@ -247,8 +253,13 @@ class RankingFormat:
 
     def rank(self, bits: str) -> int:
         """Rank stored in `bits` (exactly num_bits characters)."""
-        rank, pos = 0, 0
-        for width, offset, weight in zip(self.fmt, self.offsets, self.weights):
-            rank += gray_digit(bits[pos : pos + width], offset) * weight
-            pos += width
+        rank = 0
+        for start, end, offset, weight in self._spans:
+            index = int(bits[start:end], 2)
+            shift = 1
+            while index >> shift:  # Gray -> binary
+                index ^= index >> shift
+                shift <<= 1
+            if index >= offset:
+                rank += (index - offset) * weight
         return rank

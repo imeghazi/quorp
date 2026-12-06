@@ -133,8 +133,9 @@ The optimum is what `gap_pct`, success rates and thresholds are measured against
 
 | Param | Optimum |
 | :--- | :--- |
-| (nothing) | none, except a known one (`opt_file`) |
+| (nothing) | none, except a known one (`opt_file`, or the published TSPLIB optimum) |
 | `opt_file: auto` / a path | read from the TSPLIB `.opt.tour` file, free |
+| TSPLIB file without a tour | the published optimum ([`tsplib_optima.py`](src/quantum_or_problems/problems/travelling_salesman/tsplib_optima.py), symmetric instances up to a280), free; also checked against the tour when there is one |
 | `optimum: exact` | computed by the problem's exact algorithm (TSP: Held-Karp, small sizes only) |
 | `optimum: ilp` | computed by the ILP solver |
 
@@ -152,6 +153,21 @@ or `--set optimum=ilp`. A problem without the method (e.g. `ilp` on Cheeger) rai
 
 `--set key=value` overrides any parameter. Precedence is builder defaults < params < grid < overrides < `--set`. A list given for a grid key (or `size` with files) narrows it, dotted keys address sections (`slurm.mem=32G`, `output.dir=/scratch/results`), and `runner=aer` switches the runner. `name_keys: [...]` chooses the params shown in folder names (default: the grid keys, and `size` for files).
 
+Seeds: with `run_seed` (default 0), each run is seeded from (run_seed, instance, run index), whatever the algorithm, and the seed is stored in its `extra.run_seed`; runs are reproducible and paired methods share their random numbers. `run_seed: null` disables it. `tau` sets the FVQE filter order (default: the problem's, 1 for the TSP). Exact definitions of every hyperparameter: [NOTES_hyperparams.md](NOTES_hyperparams.md).
+
+Stopping rules (`tsp_ifvqe_encodings`, also `qor solve tsp-ifvqe --plateau/--round-patience/--max-total-iters`):
+
+| Param | Default | Effect |
+|---|---|---|
+| `iters` | | Max FVQE iterations **per round** (`max_eval`) |
+| `rounds` | 5 | Max IterativeFVQE rounds |
+| `tol`, `patience`, `min_iterations` | null, 10, 0 | Per-round plateau check (disabled while `tol` is null) |
+| `plateau` | `energy` | `energy`: the mean sampled cost varies by less than `tol` (relative) over `patience` iterations. `best`: the best cost found has improved by at most `tol` (relative) over `patience` iterations, insensitive to shot noise |
+| `round_patience` | null | Opt-in: stop after this many rounds without a better overall best |
+| `max_total_iters` | null | Opt-in: cap on FVQE iterations summed over all rounds |
+
+Each run's `extra` records why it stopped: `stop_reason` (FVQE: `plateau` / `max_eval`; IterativeFVQE: `no_2opt` / `round_patience` / `max_total_iters` / `max_rounds`), plus `round_stop_reasons`, `round_lengths`, `round_best_costs` and `best_round` for IterativeFVQE.
+
 ### SLURM
 
 `qor submit` renders the sbatch script in Python and pipes it to `sbatch`, with one array job per experiment and one array task per shard (`slurm.shards`, by default one per instance). Private or site-specific options live in a git-ignored `.env`. Every `QOR_SLURM_<OPTION>` becomes `#SBATCH --<option>`:
@@ -159,6 +175,8 @@ or `--set optimum=ilp`. A problem without the method (e.g. `ilp` on Cheeger) rai
 ```bash
 cp .env.example .env   # then fill in partition, account, mail...
 ```
+
+`slurm.shards: instance_runs` gives one task per (instance, run) instead, i.e. one seed of one instance with all its algorithms (`instances × runs` tasks): better for long runs. The optimum is then resolved by every task of an instance, so prefer a known one (opt file or published TSPLIB optimum) over `optimum: ilp`.
 
 The resolved spec of each submitted experiment is frozen in `logs/<run_tag>/<experiment>/`, so later edits to the YAML do not affect queued jobs. Other `slurm:` keys: `command` (default `uv run qor`) and `setup` (shell lines run before it, e.g. `module load ...`).
 

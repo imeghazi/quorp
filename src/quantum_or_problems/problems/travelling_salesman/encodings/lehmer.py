@@ -6,11 +6,18 @@ Encodes a permutation of n cities using ceil(log2(n!)) qubits.
 """
 
 import math
+from functools import lru_cache
 
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
 from ._base import TSPEncoding
+
+
+@lru_cache(maxsize=None)
+def _factorials(n: int) -> tuple[int, ...]:
+    """(0!, 1!, ..., n!)."""
+    return tuple(math.factorial(i) for i in range(n + 1))
 
 
 class LehmerEncoding(TSPEncoding):
@@ -37,13 +44,12 @@ class LehmerEncoding(TSPEncoding):
         Returns:
             List of city indices (0-indexed tour).
         """
-        rank = int(bitstring, 2) % math.factorial(n_cities)
+        factorials = _factorials(n_cities)
+        rank = int(bitstring, 2) % factorials[n_cities]
         cities = list(range(n_cities))
         tour = []
         for i in range(n_cities, 0, -1):
-            f = math.factorial(i - 1)
-            idx = rank // f
-            rank %= f
+            idx, rank = divmod(rank, factorials[i - 1])
             tour.append(cities.pop(idx))
         return tour
 

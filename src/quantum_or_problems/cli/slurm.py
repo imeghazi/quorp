@@ -13,7 +13,9 @@ Where options come from (later wins):
 
 Special `slurm:` keys (not passed to sbatch):
     shards:  number of array tasks; an int or a params key name
-             (default: "instances", i.e. one task per instance).
+             (default: "instances", i.e. one task per instance), or
+             "instance_runs": one task per (instance, run), i.e. one seed of
+             one instance with all its algorithms (instances x runs tasks).
     command: how to invoke the CLI on the node (default: "uv run qor").
     setup:   extra shell lines run before the command (module load ...).
 """
@@ -59,6 +61,12 @@ def sbatch_options(point: dict) -> dict:
 def n_shards(point: dict) -> int:
     """Number of array tasks for a point."""
     shards = (point.get("slurm") or {}).get("shards", "instances")
+    if shards == "instance_runs":
+        params = point["params"]
+        for key in ("instances", "runs"):
+            if params.get(key) is None:
+                raise SpecError(f"slurm.shards: instance_runs needs params.{key}.")
+        return max(1, params["instances"] * params["runs"])
     if isinstance(shards, str):
         if point["params"].get(shards) is None:
             raise SpecError(

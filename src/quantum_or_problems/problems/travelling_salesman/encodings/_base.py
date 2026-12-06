@@ -5,9 +5,46 @@ Base class for TSP encodings.
 An encoding defines how a TSP permutation is mapped to/from a qubit register.
 """
 
+import functools
 from abc import ABC, abstractmethod
 
 import numpy as np
+
+_MISS = object()
+
+
+def _with_decode_cache(decode):
+    """
+    Wrap an encoding's decode with a per-instance bitstring -> tour cache.
+
+    Decoding is a pure function of (bitstring, n_cities), and once the
+    sampled distribution concentrates most shots repeat a bitstring already
+    decoded. The cache holds at most `decode_cache_size` tours per n_cities
+    (cleared when full); 0 disables it. Callers always get a fresh list.
+    """
+
+    @functools.wraps(decode)
+    def cached_decode(self, bitstring, n_cities):
+        size = self.decode_cache_size
+        if not size:
+            return decode(self, bitstring, n_cities)
+        caches = self.__dict__.get("_decode_caches")
+        if caches is None:
+            caches = self.__dict__["_decode_caches"] = {}
+        cache = caches.get(n_cities)
+        if cache is None:
+            cache = caches[n_cities] = {}
+        hit = cache.get(bitstring, _MISS)
+        if hit is not _MISS:
+            return None if hit is None else list(hit)
+        tour = decode(self, bitstring, n_cities)
+        if len(cache) >= size:
+            cache.clear()
+        cache[bitstring] = None if tour is None else tuple(tour)
+        return tour
+
+    cached_decode._decode_cache_wrapper = True
+    return cached_decode
 
 
 class TSPEncoding(ABC):
@@ -27,11 +64,19 @@ class TSPEncoding(ABC):
     #: Other names from_name() accepts.
     aliases: tuple[str, ...] = ()
 
+    #: Max tours kept by the decode cache, per number of cities (0: no cache).
+    #: About 1 KB per entry at 50 cities.
+    decode_cache_size: int = 100_000
+
     _registry: dict[str, type["TSPEncoding"]] = {}
 
     def __init_subclass__(cls, **kwargs):
-        """Register every subclass that defines a `name` under it (+ aliases)."""
+        """Register every subclass that defines a `name` under it (+ aliases),
+        and give its decode the bitstring -> tour cache."""
         super().__init_subclass__(**kwargs)
+        decode = cls.__dict__.get("decode")
+        if callable(decode) and not getattr(decode, "_decode_cache_wrapper", False):
+            cls.decode = _with_decode_cache(decode)
         name = cls.__dict__.get("name")
         if isinstance(name, str):
             for key in (name, *cls.aliases):

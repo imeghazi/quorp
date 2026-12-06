@@ -6,22 +6,22 @@ builder: tsp_ifvqe_encodings
 runner: numpy
 
 grid:
-  size: [6, 8]
+  size: [16, 18, 20]
 
 params:
-  instances: 3
+  instances: 1
   runs: 1
-  iters: 100
-  shots: 50
+  iters: 300
+  shots: 200
   rounds: 5
   tol: 0.01
   patience: 50
   optimum: ilp
-  encodings: [truncated_group, lehmer]
+  encodings: [miller]
   baseline_encodings: [lehmer]
 
-computations:
-  influence: { max_memory_mb: 1024 }
+#computations:
+#  influence: { max_memory_mb: 1024 }
 
 # overrides:
 #   - when: {size: [50, 100]}

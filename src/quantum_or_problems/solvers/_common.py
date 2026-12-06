@@ -104,7 +104,12 @@ def report(problem, label: str, result, solution, exact: dict | None, args) -> N
     print(f"Cost    : {cost:.6g}")
     gap = None
     if exact is not None:
-        print(f"Optimum : {problem.format_solution(exact['solution'])}  ({exact.get('source', 'exact')})")
+        shown = (
+            problem.format_solution(exact["solution"])
+            if exact.get("solution") is not None
+            else "(tour not known)"
+        )
+        print(f"Optimum : {shown}  ({exact.get('source', 'exact')})")
         print(f"Cost    : {exact['cost']:.6g}")
         if solution is not None and exact["cost"]:
             gap = (cost / exact["cost"] - 1) * 100
@@ -128,5 +133,5 @@ def report(problem, label: str, result, solution, exact: dict | None, args) -> N
         problem.draw_solution(
             solution,
             filepath=args.draw,
-            optimal_solution=exact["solution"] if exact else None,
+            optimal_solution=exact.get("solution") if exact else None,
         )

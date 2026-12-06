@@ -190,3 +190,98 @@ def coset_unrank(G: PermutationGroup, k: int, n: int | None = None) -> list[int]
         G, g_order = G.stabilizer(m), g_m_order
 
     return sigma
+
+
+# ---------------------------------------------------------------------------
+# Fast paths for the column group (same results, no sympy at decode time)
+# ---------------------------------------------------------------------------
+
+
+class GroupUnranker:
+    """
+    G.coset_unrank(rank).array_form (sympy, Schreier-Sims) with the basic
+    transversals precomputed as array forms: same mixed-radix reading of the
+    rank and same product, without building Permutation objects per call.
+    """
+
+    def __init__(self, G: PermutationGroup):
+        from sympy.combinatorics.permutations import _af_rmuln
+
+        self._rmuln = _af_rmuln
+        self.order = G.order()
+        transversals, orbits = G.basic_transversals, G.basic_orbits
+        self._levels = [
+            (len(transversals[i]), [transversals[i][o]._array_form for o in orbits[i]])
+            for i in range(len(G.base))
+        ]
+
+    def __call__(self, rank: int) -> list[int]:
+        if rank < 0 or rank >= self.order:
+            raise ValueError(f"rank must be in [0, {self.order - 1}], got {rank}")
+        forms = []
+        for size, by_digit in self._levels:
+            rank, c = divmod(rank, size)
+            forms.append(by_digit[c])
+        return list(self._rmuln(*forms))
+
+
+def column_coset_unrank(n: int, k: int) -> list[int]:
+    """
+    coset_unrank(make_col_group(n), k) in closed form.
+
+    The column group is S_2 wr S_m acting on the blocks {2i, 2i+1}
+    (m = n // 2; the last point is fixed when n is odd). Once a set of points
+    is fixed, its pointwise stabilizer is S_2 wr S_f on the f blocks that are
+    still entirely unfixed (order 2^f f!), so its orbits on the unfixed points
+    are: those blocks' 2f points (one orbit, if f > 0), and singletons for
+    every other unfixed point (partner of a fixed point, or the odd last
+    point). Branch counts follow as in coset_unrank; singletons all share the
+    same count, so the branch holding k is found arithmetically.
+    """
+    from bisect import bisect_left, insort
+
+    m = n // 2
+    g_order = (2**m) * math.factorial(m)
+    n_cosets = math.factorial(n) // g_order
+    if not 0 <= k < n_cosets:
+        raise ValueError(f"Index must be in [0, {n_cosets - 1}]")
+
+    k += 1  # the branch walk counts from 1
+    free_blocks = list(range(m))  # sorted block indices, both points unfixed
+    singles = [n - 1] if n % 2 else []  # sorted unfixed singleton points
+    unfixed = n
+    sigma = []
+    for _ in range(n):
+        h = math.factorial(unfixed - 1)
+        f = len(free_blocks)
+        cs = h // g_order  # count of a singleton branch (|G_m| = |G|)
+        if f:
+            free_min = 2 * free_blocks[0]
+            g_free = g_order // (2 * f)
+            cf = h // g_free
+            lo = bisect_left(singles, free_min)
+        else:
+            lo = len(singles)
+
+        if k <= lo * cs:  # a singleton below the free orbit
+            idx = (k - 1) // cs
+            k -= idx * cs
+            point = singles.pop(idx)
+        elif f and k - lo * cs <= cf:  # the free orbit
+            k -= lo * cs
+            point = free_min
+            free_blocks.pop(0)
+            insort(singles, free_min + 1)  # its partner is now a singleton
+            g_order = g_free
+        else:  # a singleton above the free orbit
+            k -= lo * cs + (cf if f else 0)
+            idx = (k - 1) // cs
+            if lo + idx >= len(singles):
+                raise RuntimeError("Invalid branch count")
+            k -= idx * cs
+            point = singles.pop(lo + idx)
+
+        sigma.append(point)
+        unfixed -= 1
+
+    return sigma

@@ -116,10 +116,12 @@ def _instances(p, encoding=None) -> dict:
             + opt_file (auto: x.opt.tour next to each x.tsp; or the path of
             the optimal tour of a single file), or size + instances + seed
             (random instances seeded seed, seed+1, ...); runs, optimum,
-            metrics.
+            metrics, run_seed (base seed of the runs, see
+            Experiment.run_seed; null: unseeded).
 
-    optimum: null (default: nothing computed, only a known optimum from
-    opt_file is recorded), "exact" (Held-Karp) or "ilp". Computing it can be
+    optimum: null (default: nothing computed, only a known optimum is
+    recorded: the tour of opt_file, else the published TSPLIB optimum of
+    the file, see tsplib_optima), "exact" (Held-Karp) or "ilp". Computing it can be
     extremely long. Legacy specs: include_ilp: true means optimum: ilp.
     """
     encoding = encoding or OneHotEncoding()
@@ -133,6 +135,7 @@ def _instances(p, encoding=None) -> dict:
         raise SpecError("With several instance files, use opt_file: auto.")
     common = dict(
         n_runs_per_instance=p["runs"],
+        run_seed=p.get("run_seed"),
         optimum=optimum,
         metrics=MetricsConfig(**{**DEFAULT_METRICS, **(p.get("metrics") or {})}),
     )
@@ -156,9 +159,11 @@ def _instances(p, encoding=None) -> dict:
 
 # Params every TSP builder understands (see _instances).
 _INSTANCE_DEFAULTS = dict(
-    size=6, seed=0, instances=1, runs=1, file=None, opt_file=None, optimum=None
+    size=6, seed=0, instances=1, runs=1, file=None, opt_file=None, optimum=None,
+    run_seed=0,
 )
-_FVQE_DEFAULTS = dict(iters=100, shots=100, p_layers=1, encodings=["lehmer"])
+# tau: FVQE filter order (null: the problem's default, 1 for the TSP).
+_FVQE_DEFAULTS = dict(iters=100, shots=100, p_layers=1, encodings=["lehmer"], tau=None)
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +181,7 @@ def build_fvqe_encodings(p) -> dict:
     """
     FVQE on TSP, one algorithm config per encoding.
 
-    params: size/seed/instances or file, runs, iters, shots, encodings, p_layers
+    params: size/seed/instances or file, runs, iters, shots, encodings, p_layers, tau
     """
     algorithms = sweep(
         cls=FVQE,
@@ -186,6 +191,7 @@ def build_fvqe_encodings(p) -> dict:
             "p": p["p_layers"],
             "max_eval": p["iters"],
             "num_shots": p["shots"],
+            "tau": p.get("tau"),
         },
     )
     return dict(algorithms=algorithms, **_instances(p, OneHotEncoding()))
@@ -201,6 +207,10 @@ def build_fvqe_encodings(p) -> dict:
         "rounds": 5,
         "tol": None,
         "patience": 10,
+        "min_iterations": 0,
+        "plateau": "energy",
+        "round_patience": None,
+        "max_total_iters": None,
         "baseline_encodings": ["lehmer"],
         "round_improvement_base": "best_sol",
     },
@@ -210,8 +220,10 @@ def build_ifvqe_encodings(p) -> dict:
     IterativeFVQE (FVQE + 2-opt rounds) across encodings, against FVQE.
 
     params: size/seed/instances or file, runs, iters, shots, rounds, tol,
-            patience, encodings, baseline_encodings (empty: no baseline),
-            p_layers, round_improvement_base
+            patience, min_iterations, plateau (energy|best), tau, encodings,
+            baseline_encodings (empty: no baseline), p_layers,
+            round_improvement_base, and the opt-in IterativeFVQE stops
+            round_patience and max_total_iters (null: disabled)
     """
     from quantum_or_problems.problems.travelling_salesman.algorithms.iterative_fvqe import (
         IterativeFVQE,
@@ -222,8 +234,13 @@ def build_ifvqe_encodings(p) -> dict:
         "p": p["p_layers"],
         "max_eval": p["iters"],
         "num_shots": p["shots"],
+        "tau": p.get("tau"),
         "tol": p.get("tol"),
         "patience": p["patience"],
+        # Defaults are left out (None is dropped by sweep) so that config_ids,
+        # which hash the run kwargs, stay the same as before these options.
+        "min_iterations": p.get("min_iterations") or None,
+        "plateau": None if p.get("plateau", "energy") == "energy" else p["plateau"],
     }
     baseline_names = p.get("baseline_encodings") or []
     baseline = (
@@ -241,7 +258,12 @@ def build_ifvqe_encodings(p) -> dict:
         axes={"encoding": make_encodings(p["encodings"], n)},
         problem_wrapper_factory=_wrap_with,
         base_init_kwargs={"round_improvement_base": p["round_improvement_base"]},
-        base_run_kwargs={"n_rounds": p["rounds"], **run_kwargs},
+        base_run_kwargs={
+            "n_rounds": p["rounds"],
+            "round_patience": p.get("round_patience"),
+            "max_total_iters": p.get("max_total_iters"),
+            **run_kwargs,
+        },
     )
     return dict(algorithms=baseline + iterative, **_instances(p, LehmerEncoding()))
 

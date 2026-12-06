@@ -17,6 +17,7 @@ from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
 from ._base import TSPEncoding
 from ._permutation_groups import (  # noqa: F401  (make_col_* re-exported)
+    GroupUnranker,
     combinatorics,
     interleave_order,
     make_col_generators,
@@ -63,6 +64,7 @@ class TruncatedGroupEncoding(TSPEncoding):
         self.n_cities = n_cities
 
         self._col = make_col_group(n_cities)
+        self._unrank = GroupUnranker(self._col)
 
         # Derive block widths and offsets from the group structure.
         neighbors = neib(self._col, 0)
@@ -89,7 +91,7 @@ class TruncatedGroupEncoding(TSPEncoding):
         Convert a bitstring to a city-visit permutation (an element of G).
         """
         rank = self._format.rank(bitstring)
-        return self._col.coset_unrank(rank).array_form
+        return self._unrank(rank)
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

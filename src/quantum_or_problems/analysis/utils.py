@@ -366,7 +366,7 @@ def load_results(paths, *, algorithm_params: bool = False) -> pl.DataFrame:
         <name params>           the experiment's grid values (e.g. size)
         algorithm_class         e.g. "IterativeFVQE"
         encoding                the config's `encoding` tag, if any
-        optimum_source          "opt_file" / "exact" / "ilp", null without optimum
+        optimum_source          "known" (opt file or published TSPLIB optimum) / "exact" / "ilp", null without optimum
         gap_pct                 (final_best_cost / optimal_cost - 1) * 100,
                                 null without optimum
     plus the history fields (energy_history, best_cost_history, ...) as
@@ -405,7 +405,7 @@ def load_results(paths, *, algorithm_params: bool = False) -> pl.DataFrame:
         if "optimal_cost" in runs.columns:
             runs = runs.with_columns(
                 pl.when(pl.col("optimal_cost").is_null()).then(pl.lit(None, dtype=pl.Utf8))
-                .otherwise(pl.lit(method or "opt_file")).alias("optimum_source")
+                .otherwise(pl.lit(method or "known")).alias("optimum_source")
             )
 
         rows = []
