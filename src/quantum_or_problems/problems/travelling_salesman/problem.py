@@ -26,6 +26,8 @@ from quantum_or_problems._optional import require
 
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
+from .encodings.one_hot_fixed import OneHotFixedEncoding
+from .random_optima import random_optimum
 from .tsplib_optima import tsplib_optimum
 
 if TYPE_CHECKING:
@@ -127,6 +129,89 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
     # QAOAMixin interface
 
     def get_cost_hamiltonian(self) -> list:
+        """
+        TSP cost Hamiltonian for QAOA, for the one_hot encoding (n² qubits,
+        below) or the one_hot_fixed encoding ((n-1)² qubits, city 0 fixed at
+        position 0, see _fixed_cost_hamiltonian).
+
+        Raises:
+            ValueError: for any other encoding (QAOA needs a one-hot one).
+        """
+        if isinstance(self.encoding, OneHotFixedEncoding):
+            return self._fixed_cost_hamiltonian()
+        if not isinstance(self.encoding, OneHotEncoding):
+            raise ValueError(
+                f"QAOA needs the one_hot or one_hot_fixed encoding, got {self.encoding.name}."
+            )
+        return self._one_hot_cost_hamiltonian()
+
+    def _fixed_cost_hamiltonian(self) -> list:
+        """
+        Cost Hamiltonian on x_{c,t} (c, t in 1..n-1, city 0 at position 0):
+        tour length + A * (one position per city + one city per position),
+        A = max distance * n (as for one_hot). Built as a QUBO, then Ising.
+        """
+        n, enc = self.n_cities, self.encoding
+        d = np.asarray(self.distance_matrix, dtype=float)
+        q = lambda c, t: enc.qubit(c, t, n)  # noqa: E731
+        qubo: dict = {}
+
+        def add(u, v, w):
+            key = (min(u, v), max(u, v))
+            qubo[key] = qubo.get(key, 0.0) + w
+
+        for c in range(1, n):
+            add(q(c, 1), q(c, 1), d[0][c])  # 0 -> c at position 1
+            add(q(c, n - 1), q(c, n - 1), d[c][0])  # c at the last position -> 0
+            for c2 in range(1, n):
+                if c2 != c:
+                    for t in range(1, n - 1):
+                        add(q(c, t), q(c2, t + 1), d[c][c2])
+        A = float(d.max() * n)
+        offset = 0.0
+        groups = [[q(c, t) for t in range(1, n)] for c in range(1, n)]
+        groups += [[q(c, t) for c in range(1, n)] for t in range(1, n)]
+        for g in groups:  # A (sum_g x - 1)^2 = A (1 - sum x + 2 sum_{i<j} x_i x_j)
+            offset += A
+            for i, u in enumerate(g):
+                add(u, u, -A)
+                for v in g[i + 1 :]:
+                    add(u, v, 2 * A)
+        ising_offset, h, J = qubo_to_ising(qubo)
+        self._energy_offset = offset + ising_offset
+        return ising_to_pauli_strings(h, J, self.num_qubits)
+
+    def get_mixer_hamiltonian(self) -> list:
+        """
+        one_hot_fixed: XY ring mixer on each position register (keeps one
+        city per position, Hadfield et al. 2019). one_hot: the X mixer.
+        """
+        if not isinstance(self.encoding, OneHotFixedEncoding):
+            return super().get_mixer_hamiltonian()
+        from quantum_or_lib.primitives.mixers import xy_mixer
+
+        n, enc = self.n_cities, self.encoding
+        return [
+            term
+            for t in range(1, n)
+            for term in xy_mixer(self.num_qubits, [enc.qubit(c, t, n) for c in range(1, n)], topology="ring")
+        ]
+
+    def get_qaoa_state_preparation(self):
+        """
+        one_hot_fixed: the valid tour 0, 1, ..., n-1 (city c at position c),
+        so the XY mixer explores tours. one_hot: the uniform superposition.
+        """
+        if not isinstance(self.encoding, OneHotFixedEncoding):
+            return super().get_qaoa_state_preparation()
+        from quantum_or_lib.core.circuit import QCircuit
+
+        qc = QCircuit(self.num_qubits, name="StatePrep-QAOA-XY")
+        for c in range(1, self.n_cities):
+            qc.x(self.encoding.qubit(c, c, self.n_cities))
+        return qc
+
+    def _one_hot_cost_hamiltonian(self) -> list:
         """
         TSP cost Hamiltonian for QAOA using one-hot encoding.
 
@@ -230,14 +315,53 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             return np.zeros(0)
         if any(t is None or len(t) != n for t in tours):
             return np.array([self.cost(t) for t in tours])
-        arr = np.asarray(tours, dtype=np.intp)
+        return self._tour_costs(np.asarray(tours, dtype=np.intp), tours)
+
+    def _tour_costs(self, arr: np.ndarray, tours=None) -> np.ndarray:
+        """Costs of the (B, n) tours `arr` (cost() row by row if any is invalid)."""
+        n = self.n_cities
         if not (np.sort(arr, axis=1) == np.arange(n)).all():
-            return np.array([self.cost(t) for t in tours])
+            return np.array([self.cost(t) for t in (arr.tolist() if tours is None else tours)])
         d = np.asarray(self.distance_matrix)
-        total = np.zeros(len(tours), dtype=np.result_type(d.dtype, np.float64))
+        total = np.zeros(len(arr), dtype=np.result_type(d.dtype, np.float64))
         for i in range(n):
             total += d[arr[:, i], arr[:, (i + 1) % n]]
         return total
+
+    #: Permutation applied to every decoded tour by costs_from_bits
+    #: (tour[tour_map]); set by Iterative alongside its patched decode, so
+    #: both decode the same way. None: no permutation.
+    tour_map: np.ndarray | None = None
+
+    def costs_from_bits(self, bits: np.ndarray) -> np.ndarray:
+        """
+        costs() of bitstrings given as a (B, num_qubits) uint8 bit array:
+        the same values, decoded in one vectorized call when the encoding
+        has decode_batch (else row by row through costs()). Overrides
+        FVQEMixin.costs_from_bits, through which FVQE costs the outcomes
+        of runner.execute_compiled (Counts.bits).
+
+        Args:
+            bits: bits[b, j] = character j of bitstring b.
+
+        Returns:
+            Array of B costs.
+        """
+        bits = np.ascontiguousarray(bits, dtype=np.uint8)
+        if len(bits) == 0:
+            return np.zeros(0)
+        # decode() replaced on this instance (e.g. by Iterative) without a
+        # tour_map describing it: only the row-by-row path knows it.
+        patched = "decode" in self.__dict__ and self.tour_map is None
+        tours = None if patched else self.encoding.decode_batch(bits, self.n_cities)
+        if tours is None:
+            chars = np.ascontiguousarray(bits + ord("0"))
+            strings = [b.decode("ascii") for b in chars.view(f"S{bits.shape[1]}").ravel()]
+            return self.costs(strings)
+        arr = np.asarray(tours, dtype=np.intp)
+        if self.tour_map is not None:
+            arr = arr[:, self.tour_map]
+        return self._tour_costs(arr)
 
     def decode(self, bitstring: str) -> list | None:
         """
@@ -534,6 +658,22 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             instance_id=f"random_n{n_cities}_seed{seed}",
         )
         instance._coords = coords  # store for visualisation
+        cached = random_optimum(instance.instance_id) if seed is not None else None
+        if cached is not None:
+            tour = cached["tour"]
+            cost = float(instance.cost(tour))
+            if abs(cost - cached["cost"]) > 1e-9 * max(1.0, abs(cost)):
+                warnings.warn(
+                    f"{instance.instance_id}: the cached optimal tour costs {cost} on "
+                    f"this instance, {cached['cost']} in the cache; cache entry ignored."
+                )
+            else:
+                instance.known_optimum = {
+                    "solution": tour,
+                    "tour": tour,
+                    "cost": cost,
+                    "source": f"random_optima cache ({cached['source']})",
+                }
         return instance
 
     @classmethod

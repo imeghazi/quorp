@@ -137,6 +137,29 @@ class TSPEncoding(ABC):
             Invalid encodings may return None or a repeated-city list.
         """
 
+    #: True when decode_batch is implemented (vectorized decoding of many
+    #: bitstrings at once); otherwise callers decode the rows one by one.
+    supports_batch: bool = False
+
+    def decode_batch(self, bits, n_cities: int, xp=np):
+        """
+        Vectorized decode of many bitstrings at once (optional).
+
+        Args:
+            bits:     (B, num_qubits) uint8 array, bits[:, j] = bitstring[j]
+                      (qubit j, the most significant bit first, as in the
+                      measured strings).
+            n_cities: number of cities.
+            xp:       array namespace (numpy, or cupy on a GPU).
+
+        Returns:
+            (B, n_cities) integer array of tours, row b equal to
+            decode(bitstring of row b), or None when the encoding has no
+            vectorized decoder (supports_batch False): decode the rows one by
+            one then (see TSPProblem.costs_from_bits).
+        """
+        return None
+
     @abstractmethod
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         """

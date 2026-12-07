@@ -1,0 +1,30 @@
+# Loop handling of IFVQE (tabu / cycle stop), paired with the plain
+# Iterative-fvqe-two_opt_best-miller of block1_iterative.yaml.
+name: block3_loops
+builder: tsp_iterative
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 10             # TO SET FROM THE PILOT (instances x runs vs CPU-h)
+  runs: 5
+  run_seed: 0
+  optimum: null             # c* from the random-optima cache (scripts/compute_random_optima.py)
+  rounds: 101               # K_max = 100 (pilot 20261206: gain 100 -> 200 < 0.5 pt)
+  iters: 1000               # T_max per round
+  shots: 200
+  tol: 0.01
+  patience: 50
+  inners: [fvqe]
+  recenters: [two_opt_best]
+  encodings: [miller]
+  loop_variants: [tabu, cycle1, cycle2]
+output: { dir: results, format: parquet, level: compact }
+slurm:
+  # Walltime by size {max size: time}: TO SET FROM THE PILOT (upper bound
+  # K_max x T_max x s/iter x 1.2). Placeholder from results/20261206-031033.
+  time: {12: "4:00:00", 20: "12:00:00", 26: "24:00:00", 30: "36:00:00"}
+  cpus: 1
+  mem: 4G
+  shards: items             # one task per (instance, algorithm, seed)
+  max_concurrent: 200

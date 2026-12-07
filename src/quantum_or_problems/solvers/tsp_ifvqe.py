@@ -44,7 +44,10 @@ def add_args(parser):
     parser.add_argument("--max-total-iters", type=int, default=None,
                         help="Cap on FVQE iterations summed over all rounds.")
     parser.add_argument("--improvement-base", default="best_sol",
-                        help="IterativeFVQE round_improvement_base (default: best_sol).")
+                        choices=["best_sol", "sample", "random"],
+                        help="Move between rounds: best-improving 2-opt on the round's best "
+                             "tour (best_sol, default), best average gain over the final "
+                             "sample (sample) or a random 2-opt move (random).")
 
 
 def run(args):

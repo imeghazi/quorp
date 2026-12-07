@@ -226,3 +226,97 @@ def summarize(
         ]
     keys = _keys(stats, by)
     return stats.group_by(keys).agg(aggs).sort(keys)
+
+
+# ---------------------------------------------------------------------------
+# Equal-budget comparisons (anytime curves cut at a reference's budget)
+# ---------------------------------------------------------------------------
+
+
+def _cost_at_moves(x: dict, k: int, final_cost: float) -> float:
+    """Best cost after at most k recentering / 2-opt moves of one run."""
+    if "move_costs" in x:  # TwoOptDescent: cost after each move
+        costs = x["move_costs"]
+        return float(costs[min(k, len(costs) - 1)])
+    if "round_best_costs" in x:  # Iterative*: round r follows r moves
+        return float(min(x["round_best_costs"][: k + 1]))
+    return float(final_cost)
+
+
+def _cost_at_evals(x: dict, budget: float, final_cost: float, histories: dict) -> float:
+    """Best cost found within `budget` cost evaluations (NaN if none fits)."""
+    if "round_cost_evals" in x:  # Iterative
+        ok = [c for c, e in zip(x["round_best_costs"], x["round_cost_evals"]) if e <= budget]
+        return float(min(ok)) if ok else float("nan")
+    if "restart_evals" in x:  # GRASP: best after each restart
+        ok = [c for c, e in zip(histories["best_cost_history"], x["restart_evals"]) if e <= budget]
+        return float(ok[-1]) if ok else float("nan")
+    if "n_samples" in x and histories.get("best_cost_history"):  # PBIL / FVQE: one batch per iteration
+        best = histories["best_cost_history"]
+        per_iter = x["n_samples"] / (len(best) + 1)
+        k = int(budget // per_iter)
+        return float(min(best[:k])) if k >= 1 else float("nan")
+    total = x.get("n_cost_evals_total", x.get("n_cost_evals"))
+    return float(final_cost) if total is not None and total <= budget else float("nan")
+
+
+def cut_at_budget(
+    runs: pl.DataFrame,
+    ref: str,
+    by: str = "moves",
+) -> pl.DataFrame:
+    """
+    Compare every run with its paired reference run at the reference's budget.
+
+    Runs are paired on (instance_id, run_index): same instance and same seed
+    (run_seed depends on these only), whichever task or experiment ran them.
+    by="moves": the reference's number of moves (extra.n_2opt_moves, e.g.
+    IFVQE's recenterings) -> cost of TwoOptDescent after as many 2-opt moves,
+    best cost of an Iterative run over its first moves + 1 rounds.
+    by="evals": the reference's cost evaluations (extra.n_cost_evals_total)
+    -> best cost each run found within that many evaluations (GRASP restarts,
+    PBIL/FVQE iterations, Iterative rounds), NaN when its first unit of work
+    already exceeds the budget.
+
+    Args:
+        runs: load_results() output (with extra as a JSON string, and the
+              best_cost_history column when by="evals").
+        ref:  label (algorithm column) of the reference algorithm.
+        by:   "moves" or "evals".
+
+    Returns:
+        runs (all algorithms, the reference included) with columns budget,
+        cut_cost and, when optimal_cost is present, cut_gap_pct.
+
+    Raises:
+        ValueError: on an unknown `by` or a reference label absent from runs.
+    """
+    if by not in ("moves", "evals"):
+        raise ValueError(f"by must be 'moves' or 'evals', got {by!r}.")
+    if ref not in runs["algorithm"].unique().to_list():
+        raise ValueError(f"Reference {ref!r} is not among the algorithms of runs.")
+    key = "n_2opt_moves" if by == "moves" else "n_cost_evals_total"
+    budgets = {
+        (r["instance_id"], r["run_index"]): json.loads(r["extra"]).get(key)
+        for r in runs.filter(pl.col("algorithm") == ref).iter_rows(named=True)
+    }
+    hist_cols = [c for c in ("best_cost_history",) if c in runs.columns]
+    out_budget, out_cost = [], []
+    for r in runs.iter_rows(named=True):
+        b = budgets.get((r["instance_id"], r["run_index"]))
+        x = json.loads(r["extra"]) if r.get("extra") else {}
+        if b is None:
+            cost = None
+        elif by == "moves":
+            cost = _cost_at_moves(x, int(b), r["final_best_cost"])
+        else:
+            cost = _cost_at_evals(x, b, r["final_best_cost"], {c: r[c] for c in hist_cols})
+        out_budget.append(b)
+        out_cost.append(cost)
+    df = runs.with_columns(
+        pl.Series("budget", out_budget, dtype=pl.Float64),
+        pl.Series("cut_cost", out_cost, dtype=pl.Float64),
+    )
+    if "optimal_cost" in df.columns:
+        df = df.with_columns(((pl.col("cut_cost") / pl.col("optimal_cost") - 1) * 100).alias("cut_gap_pct"))
+    return df

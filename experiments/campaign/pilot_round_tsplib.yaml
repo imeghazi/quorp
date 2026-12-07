@@ -1,0 +1,18 @@
+# Cost pilot, largest TSPLIB instance of the final (dantzig42, 151 Miller
+# qubits): one full FVQE round, worst case. See pilot_round.yaml.
+name: pilot_round_tsplib
+builder: tsp_iterative
+runner: numpy
+params:
+  file: [instances/tsplib/dantzig42.tsp]
+  opt_file: auto
+  runs: 2
+  rounds: 1
+  iters: 1000
+  shots: 200
+  tol: null
+  inners: [fvqe]
+  recenters: [two_opt_best]
+  encodings: [miller]
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "4:00:00", cpus: 1, mem: 4G, shards: items }

@@ -8,7 +8,7 @@ TSP experiment builders and computations, referenced by name from YAML specs
 from functools import partial
 
 from quantum_or_lib.algorithms import FVQE, QAOA
-from quantum_or_lib.experiments import MetricsConfig, sweep
+from quantum_or_lib.experiments import AlgorithmConfig, MetricsConfig, sweep
 
 from quantum_or_problems.experiments.registry import (
     SpecError,
@@ -278,21 +278,243 @@ def build_ifvqe_encodings(p) -> dict:
         "iters": 100,
         "shots": 1024,
         "p_layers": [1],
+        "mixer": None,
     },
 )
 def build_qaoa(p) -> dict:
     """
-    QAOA on TSP (one-hot encoding, (n-1)^2 qubits), one config per depth.
+    QAOA on TSP, one config per depth (and per mixer when `mixer` is set).
 
-    params: size/seed/instances or file, runs, iters, shots, p_layers (int or list)
+    params: size/seed/instances or file, runs, iters (optimizer evaluations),
+            shots (final sampling), p_layers (int or list), mixer (null: the
+            textbook one-hot QAOA, n^2 qubits, X mixer, uniform start, labels
+            QAOA-p1...; or a list among x, xy: "xy" is the constraint-
+            preserving QAOA, one_hot_fixed encoding, (n-1)^2 qubits, XY ring
+            mixer per position and a valid tour as initial state; labels
+            QAOA-p1-x, QAOA-p1-xy)
     """
     layers = p["p_layers"]
     layers = layers if isinstance(layers, list) else [layers]
+    base_run_kwargs = {"max_eval": p["iters"], "num_shots": p["shots"]}
+    mixers = p.get("mixer")
+    if mixers is None:
+        algorithms = sweep(
+            cls=QAOA,
+            axes={"p": {f"p{d}": d for d in layers}},
+            base_run_kwargs=base_run_kwargs,
+        )
+        return dict(algorithms=algorithms, **_instances(p, OneHotEncoding()))
+    mixers = mixers if isinstance(mixers, list) else [mixers]
+    unknown = set(mixers) - set(_QAOA_MIXER_ENCODINGS)
+    if unknown:
+        raise SpecError(f"mixer must be among {list(_QAOA_MIXER_ENCODINGS)}, got {sorted(unknown)}.")
+    n = _n_cities(p)
     algorithms = sweep(
         cls=QAOA,
-        axes={"p": {f"p{d}": d for d in layers}},
-        base_run_kwargs={"max_eval": p["iters"], "num_shots": p["shots"]},
+        axes={"p": {f"p{d}": d for d in layers}, "mixer": {m: m for m in mixers}},
+        problem_wrapper_factory=lambda mixer: _wrap_with(
+            TSPEncoding.from_name(_QAOA_MIXER_ENCODINGS[mixer], n)
+        ),
+        base_run_kwargs=base_run_kwargs,
     )
+    return dict(algorithms=algorithms, **_instances(p, OneHotEncoding()))
+
+
+_QAOA_MIXER_ENCODINGS = {"x": "one_hot", "xy": "one_hot_fixed"}
+
+
+# Init kwargs of each inner algorithm of Iterative, from the params.
+def _inner_init_kwargs(inner: str, p) -> dict:
+    if inner == "cvar_vqe":
+        return {"alpha": p["cvar_alpha"]}
+    if inner == "pbil":
+        return {k: p[f"pbil_{k}"] for k in ("lr", "neg_lr", "mut_p", "mut_shift")}
+    return {}
+
+
+# Loop-handling variants of Iterative (tag "loop"; "plain" adds no tag).
+_LOOP_VARIANTS = {
+    "plain": {},
+    "tabu": {"tabu": True},
+    "cycle1": {"cycle_limit": 1},
+    "cycle2": {"cycle_limit": 2},
+}
+
+_PBIL_DEFAULTS = dict(pbil_lr=0.1, pbil_neg_lr=0.075, pbil_mut_p=0.02, pbil_mut_shift=0.05)
+
+
+@register_builder(
+    "tsp_iterative",
+    split=split_by_size,
+    split_name_keys=("size",),
+    defaults={
+        **_INSTANCE_DEFAULTS,
+        **_FVQE_DEFAULTS,
+        **_PBIL_DEFAULTS,
+        "encodings": ["miller"],
+        "inners": ["fvqe"],
+        "recenters": ["two_opt_best"],
+        "loop_variants": ["plain"],
+        "inner_iters": None,
+        "rounds": 101,
+        "tol": 0.01,
+        "patience": 50,
+        "min_iterations": 0,
+        "plateau": "energy",
+        "round_patience": None,
+        "max_total_iters": None,
+        "cvar_alpha": 0.1,
+    },
+)
+def build_iterative(p) -> dict:
+    """
+    Iterative framework (see algorithms/iterative.py): one config per
+    inner x recenter x encoding x loop variant. Labels
+    "Iterative-<inner>-<recenter>-<encoding>[-<loop>]", e.g.
+    Iterative-fvqe-two_opt_best-miller (IFVQE), Iterative-cvar_vqe-two_opt_best-miller
+    (IVQE), Iterative-fvqe-two_opt_random-miller (random recentering).
+
+    params: size/seed/instances or file, runs, encodings, inners (fvqe,
+            cvar_vqe, pbil), recenters (two_opt_best, two_opt_sample,
+            two_opt_random), loop_variants (plain, tabu, cycle1, cycle2),
+            rounds (K_max + 1), iters (max inner iterations per round;
+            inner_iters {inner: iters} overrides it per inner), shots,
+            p_layers, tau, tol, patience, min_iterations, plateau,
+            round_patience, max_total_iters, cvar_alpha, pbil_lr,
+            pbil_neg_lr, pbil_mut_p, pbil_mut_shift
+    """
+    from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import (
+        INNER,
+        RECENTER,
+        RECENTER_ALIASES,
+        Iterative,
+    )
+
+    def as_list(v):
+        return v if isinstance(v, list) else [v]
+
+    n = _n_cities(p)
+    encodings = make_encodings(p["encodings"], n)
+    inner_iters = p.get("inner_iters") or {}
+    algorithms = []
+    for inner in as_list(p["inners"]):
+        if inner not in INNER:
+            raise SpecError(f"Unknown inner {inner!r}. Available: {list(INNER)}")
+        for recenter in as_list(p["recenters"]):
+            recenter = RECENTER_ALIASES.get(recenter, recenter)
+            if recenter not in RECENTER:
+                raise SpecError(f"Unknown recenter {recenter!r}. Available: {list(RECENTER)}")
+            for variant in as_list(p["loop_variants"]):
+                if variant not in _LOOP_VARIANTS:
+                    raise SpecError(
+                        f"Unknown loop variant {variant!r}. Available: {list(_LOOP_VARIANTS)}"
+                    )
+                for enc_name, encoding in encodings.items():
+                    run_kwargs = {
+                        "n_rounds": p["rounds"],
+                        "p": p["p_layers"],
+                        "max_eval": inner_iters.get(inner, p["iters"]),
+                        "num_shots": p["shots"],
+                        "tau": p.get("tau") if inner == "fvqe" else None,
+                        "tol": p.get("tol"),
+                        "patience": p["patience"],
+                        "min_iterations": p.get("min_iterations") or None,
+                        "plateau": None if p.get("plateau", "energy") == "energy" else p["plateau"],
+                        "round_patience": p.get("round_patience"),
+                        "max_total_iters": p.get("max_total_iters"),
+                        **_LOOP_VARIANTS[variant],
+                    }
+                    tags = {"inner": inner, "recenter": recenter, "encoding": enc_name}
+                    if variant != "plain":
+                        tags["loop"] = variant
+                    algorithms.append(
+                        AlgorithmConfig(
+                            cls=Iterative,
+                            problem_wrapper=_wrap_with(encoding),
+                            tags=tags,
+                            init_kwargs={
+                                "inner": inner,
+                                "recenter": recenter,
+                                **_inner_init_kwargs(inner, p),
+                            },
+                            run_kwargs={k: v for k, v in run_kwargs.items() if v is not None},
+                        )
+                    )
+    return dict(algorithms=algorithms, **_instances(p, LehmerEncoding()))
+
+
+@register_builder(
+    "tsp_classical",
+    split=split_by_size,
+    split_name_keys=("size",),
+    defaults={
+        **_INSTANCE_DEFAULTS,
+        **_PBIL_DEFAULTS,
+        "classical": ["two_opt", "grasp", "pbil"],
+        "grasp_alpha": 0.2,
+        "max_cost_evals": 10_000_000,
+        "pbil_encodings": ["miller"],
+        "pbil_iters": 1000,
+        "pbil_shots": 200,
+        "pbil_tol": None,
+        "pbil_patience": 50,
+    },
+)
+def build_classical(p) -> dict:
+    """
+    Classical baselines (see algorithms/classical.py), seeded per (instance,
+    run) like the quantum runs, hence paired with them.
+
+    two_opt: TwoOptDescent from a random tour to the 2-opt local optimum
+             (extra.move_costs: cost after each move). Label "TwoOptDescent".
+    grasp:   GRASP until max_cost_evals cost evaluations; grasp_alpha (a
+             list makes one config per value). Labels "GRASP-a0.2".
+    pbil:    PBIL on the bits of each of pbil_encodings, pbil_iters
+             iterations of pbil_shots samples (pbil_tol/pbil_patience:
+             FVQE-like plateau stop, null: none). Labels "PBIL-miller".
+
+    params: size/seed/instances or file, runs, classical, grasp_alpha,
+            max_cost_evals, pbil_encodings, pbil_iters, pbil_shots,
+            pbil_tol, pbil_patience, pbil_lr, pbil_neg_lr, pbil_mut_p,
+            pbil_mut_shift
+    """
+    from quantum_or_problems.problems.travelling_salesman.algorithms.classical import (
+        GRASP,
+        PBIL,
+        TwoOptDescent,
+    )
+
+    wanted = p["classical"] if isinstance(p["classical"], list) else [p["classical"]]
+    unknown = set(wanted) - {"two_opt", "grasp", "pbil"}
+    if unknown:
+        raise SpecError(f"classical must be among two_opt, grasp, pbil; got {sorted(unknown)}.")
+    algorithms = []
+    if "two_opt" in wanted:
+        algorithms.append(AlgorithmConfig(cls=TwoOptDescent))
+    if "grasp" in wanted:
+        alphas = p["grasp_alpha"] if isinstance(p["grasp_alpha"], list) else [p["grasp_alpha"]]
+        algorithms += [
+            AlgorithmConfig(
+                cls=GRASP,
+                tags={"alpha": f"a{a}"},
+                init_kwargs={"alpha": a},
+                run_kwargs={"max_cost_evals": p["max_cost_evals"]},
+            )
+            for a in alphas
+        ]
+    if "pbil" in wanted:
+        algorithms += sweep(
+            cls=PBIL,
+            axes={"encoding": make_encodings(p["pbil_encodings"], _n_cities(p))},
+            problem_wrapper_factory=_wrap_with,
+            base_init_kwargs={k: p[f"pbil_{k}"] for k in ("lr", "neg_lr", "mut_p", "mut_shift")},
+            base_run_kwargs={
+                "max_eval": p["pbil_iters"],
+                "num_shots": p["pbil_shots"],
+                "tol": p.get("pbil_tol"),
+                "patience": p["pbil_patience"],
+            },
+        )
     return dict(algorithms=algorithms, **_instances(p, OneHotEncoding()))
 
 

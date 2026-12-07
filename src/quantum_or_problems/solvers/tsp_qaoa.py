@@ -1,7 +1,7 @@
 """
 quantum_or_problems/solvers/tsp_qaoa.py
 
-QAOA on one TSP instance (one-hot encoding, (n-1)^2 qubits, so keep n <= 5),
+QAOA on one TSP instance (one-hot encoding, n^2 qubits, so keep n <= 5),
 compared with the optimum (--optimum exact|ilp).
 
     qor solve tsp-qaoa --size 4 --p 2 --optimum exact

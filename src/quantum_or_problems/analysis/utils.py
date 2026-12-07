@@ -365,6 +365,7 @@ def load_results(paths, *, algorithm_params: bool = False) -> pl.DataFrame:
         run_tag, experiment     where the row comes from
         <name params>           the experiment's grid values (e.g. size)
         algorithm_class         e.g. "IterativeFVQE"
+        inner, recenter, loop   tags of the Iterative configs (else null)
         encoding                the config's `encoding` tag, if any
         optimum_source          "known" (opt file or published TSPLIB optimum) / "exact" / "ilp", null without optimum
         gap_pct                 (final_best_cost / optimal_cost - 1) * 100,
@@ -411,11 +412,20 @@ def load_results(paths, *, algorithm_params: bool = False) -> pl.DataFrame:
         rows = []
         for label in runs["algorithm"].unique().to_list():
             conf = algos.get(label) or {}
+            tags = conf.get("tags")
             row = {
                 "algorithm": label,
                 "algorithm_class": conf.get("class") or label.split("-")[0],
-                "encoding": (conf.get("tags") or {}).get("encoding")
-                or (label.split("-")[1] if "-" in label else None),
+                # From the tags when the manifest has them (no encoding tag:
+                # null, e.g. GRASP), else guessed from the label.
+                "encoding": tags.get("encoding")
+                if tags is not None
+                else (label.split("-")[1] if "-" in label else None),
+                # Iterative framework (tsp_iterative): inner algorithm,
+                # recentering and loop variant ("plain" when untagged).
+                "inner": (tags or {}).get("inner"),
+                "recenter": (tags or {}).get("recenter"),
+                "loop": (tags or {}).get("loop", "plain" if (tags or {}).get("inner") else None),
             }
             if algorithm_params:
                 for section in ("init_kwargs", "run_kwargs"):

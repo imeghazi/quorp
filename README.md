@@ -14,6 +14,9 @@ Python 3.13 (uv downloads it if needed). The core library is expected as a sibli
 uv sync --extra tsp --extra vqa --extra ilp --extra qiskit   # add the extras you need
 ```
 
+The `fast` extra (`numba`) compiles Miller decoding. FVQE and CVaR-VQE pass all the parameter-shift points of an iteration to `runner.execute_compiled` in one call (a list of parameter dicts), then cost the outcomes with `TSPProblem.costs_from_bits` on their bits (`Counts.bits`, decoded by `MillerEncoding.decode_batch`). On NumpyFastRunner, which samples such a list at once for product-state circuits, an FVQE iteration is 11-13x faster (m = 14-42), with identical runs (`tests/test_batch_decode.py`, golden tests). Other runners run the points one by one and still get the faster decoding. Without numba, Miller uses a numpy-vectorized decoder (~3x); the other encodings decode row by row. Details: the lib's guide *Runners: executing one point or several* (`quantum-or-lib/docs/guides/runners.md`, on its GitLab Pages).
+
+
 ## Architecture
 
 ```
@@ -33,7 +36,8 @@ quantum-or-problems/
 
 ## Implemented Problems
 
-- **TSP**: encodings `OneHot`, `Lehmer`, `Miller`, `GrayTrotter`, `Group`, `TruncatedGroup`, `RandomTSP`; algorithms FVQE, IterativeFVQE (FVQE + 2-opt rounds), QAOA (one-hot). Random instances are generated from fixed seeds, so every algorithm/encoding is compared on the same instances.
+- **TSP**: encodings `OneHot`, `OneHotFixed` (city 0 fixed, (n-1)² qubits), `Lehmer`, `Miller`, `GrayTrotter`, `Group`, `TruncatedGroup`, `RandomTSP`; algorithms FVQE, CVaR-VQE, the Iterative framework (below; IterativeFVQE = FVQE + 2-opt rounds), QAOA (one-hot with X mixer, or constraint-preserving QAOA-XY), and the classical baselines TwoOptDescent, GRASP and PBIL. Random instances are generated from fixed seeds, so every algorithm/encoding is compared on the same instances.
+- **Iterative framework** (`algorithms/iterative.py`): rounds of an *inner* algorithm (`fvqe`, `cvar_vqe`, `pbil`) alternated with a *recentering* move (`two_opt_best`, `two_opt_sample`, `two_opt_random`) composed into the decoding. IterativeFVQE is `Iterative(inner="fvqe")` (same labels and config_ids as before). Loop detection: every run records the hash of the tour each move was made for (`extra.round_base_tours`, `n_revisits`, `first_cycle_round`); opt-in `tabu: true` never recenters on a tour already used, `cycle_limit: C` stops once one is revisited C times.
 - **Vertex Cover** (Quantum Minimum Finding): `qor solve vc`. **Cheeger cut**: `scripts/bench_cheeger.py`.
 
 ## Trying an algorithm on one instance
@@ -56,7 +60,7 @@ Common options: `--size`/`--seed` or `--file` (+ `--opt-file`), `--runner`, `--o
 
 The code is in `src/quantum_or_problems/solvers/` (one module per solver: its options, then problem → runner → algorithm → run). To try something no solver offers (another ansatz, optimizer, initial parameters), copy a solver module. Add a solver: a module with `DESCRIPTION`, `add_args(parser)` and `run(args)`, listed in `SOLVERS` (`solvers/__init__.py`).
 
-Other scripts: `scripts/analysis_influence.py`, `scripts/bench_cheeger.py`.
+Other scripts: `scripts/analysis_influence.py`, `scripts/bench_cheeger.py`, `scripts/compute_random_optima.py`, `scripts/measure_decode_cost.py`, `scripts/estimate_campaign_cost.py`.
 
 ## Running experiments
 
@@ -133,7 +137,7 @@ The optimum is what `gap_pct`, success rates and thresholds are measured against
 
 | Param | Optimum |
 | :--- | :--- |
-| (nothing) | none, except a known one (`opt_file`, or the published TSPLIB optimum) |
+| (nothing) | none, except a known one (`opt_file`, the published TSPLIB optimum, or the random-optima cache) |
 | `opt_file: auto` / a path | read from the TSPLIB `.opt.tour` file, free |
 | TSPLIB file without a tour | the published optimum ([`tsplib_optima.py`](src/quantum_or_problems/problems/travelling_salesman/tsplib_optima.py), symmetric instances up to a280), free; also checked against the tour when there is one |
 | `optimum: exact` | computed by the problem's exact algorithm (TSP: Held-Karp, small sizes only) |
@@ -177,6 +181,17 @@ cp .env.example .env   # then fill in partition, account, mail...
 ```
 
 `slurm.shards: instance_runs` gives one task per (instance, run) instead, i.e. one seed of one instance with all its algorithms (`instances × runs` tasks): better for long runs. The optimum is then resolved by every task of an instance, so prefer a known one (opt file or published TSPLIB optimum) over `optimum: ilp`.
+
+`slurm.shards: items` gives one task per (instance, algorithm, run), the shortest tasks (`instances × runs × algorithms`); runs stay paired since the run seed depends on (instance, run) only. `slurm.max_concurrent: N` caps the tasks of an array running at once (`--array=0-(n-1)%N`). `slurm.time` can be a table by size, `{max size: time}`: the smallest key ≥ the point's size gives its walltime.
+
+```yaml
+slurm:
+  time: {12: "2:00:00", 22: "12:00:00", 30: "36:00:00"}   # 2 h up to 12 cities, ...
+  shards: items
+  max_concurrent: 200
+```
+
+**Random-instance optima.** `scripts/compute_random_optima.py --sizes 4 6 ... --instances 10` computes once (Held-Karp, ILP above 12 cities) the optimum of the random instances and stores it in `problems/travelling_salesman/data/random_optima.json` (commit it). `TSPProblem.load(size, seed)` then has a `known_optimum`, so experiments get c* with `optimum: null` instead of an ILP per task.
 
 The resolved spec of each submitted experiment is frozen in `logs/<run_tag>/<experiment>/`, so later edits to the YAML do not affect queued jobs. Other `slurm:` keys: `command` (default `uv run qor`) and `setup` (shell lines run before it, e.g. `module load ...`).
 
@@ -243,6 +258,19 @@ The notebooks all take a run folder (`EXP`) and compare sizes:
 | `expe_analysis.ipynb` | which instances have an optimum; quality, speed and cost against size; convergence per size; per-instance detail |
 | `influence.ipynb` | Fourier influence per encoding against size (exact where computed, estimated otherwise); per-qubit and spectral weights per size |
 | `nh_analysis.ipynb` | locality of each encoding against size (cached in `<experiment>/locality.parquet`); paired comparisons per size; locality vs performance correlations |
+
+### Benchmark campaign (`experiments/campaign/`)
+
+Pilot specs measure costs (`pilot_round.yaml`: one full round with Miller, the other encodings' decoding time being measured locally by `scripts/measure_decode_cost.py`; `pilot_round_tsplib.yaml`: dantzig42; `pilot_qaoa.yaml`; `pilot_classical.yaml`), then `scripts/estimate_campaign_cost.py --decode-cost results/decode_cost.json --pilot results/<pilot tag> --specs experiments/campaign/*.yaml` (pilots run with the batched path only: results/20261206-031033 predates it) gives the upper bound of every spec (CPU-hours, suggested `slurm.time` table by size). Block specs: `block1_iterative.yaml` (IFVQE vs random recentering), `classical_random.yaml` (2-opt, GRASP, PBIL), `block2_vqe.yaml`, `block2_qaoa.yaml`, `block3_encodings.yaml`, `block3_ivqe.yaml`, `block3_loops.yaml`, `tsplib_final_ifvqe.yaml` (same config as results/20261206-031033, which is reused for gr24/fri26/bayg29), `tsplib_final_classical.yaml`. Specs never share a config, so nothing runs twice.
+
+Equal-budget comparisons pair runs on (instance, seed) and cut the anytime curves at the reference's budget:
+
+```python
+from quantum_or_problems.analysis.stats import cut_at_budget
+runs = load_results(["results/<tag>"])
+moves = cut_at_budget(runs, ref="Iterative-fvqe-two_opt_best-miller", by="moves")   # 2-opt after as many moves
+evals = cut_at_budget(runs, ref="Iterative-fvqe-two_opt_best-miller", by="evals")   # GRASP/PBIL at equal evaluations
+```
 
 ## Adding an experiment or a computation
 

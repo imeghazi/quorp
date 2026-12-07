@@ -11,7 +11,7 @@ allow-direct-references = true
 # caps lifted, pyproject packaging); PyPI only has upstream 0.7.1. uv.lock
 # pins the exact commit; `uv lock --upgrade-package tsplib95` follows master.
 [tool.uv.sources]
-#quantum-or-lib = { path = "../quantum-or-lib", editable = true }
+quantum-or-lib = { path = "../quantum-or-lib", editable = true }
 tsplib95 = { git = "https://github.com/imeghazi/tsplib95", branch = "master" }
 
 [project]
@@ -20,7 +20,8 @@ version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git@dev",
+    #"quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git@dev",
+    "quantum-or-lib",
     "numpy",
     "polars",
     "pyyaml",
@@ -46,9 +47,11 @@ tsp = [
     "networkx",
     "matplotlib",
     "tsplib95>=0.7.2",
-    "sympy",
     "python-tsp",
-] # sympy: group encodings, python-tsp: exact optimum
+] #python-tsp: exact optimum
+
+#speed
+fast = ["numba>=0.60"] # compiled Miller decoding (encodings/_miller_numba.py), ~20-40x faster
 
 #analyse
 influence = ["pyfwht>=2.0.1,<3"]
@@ -72,7 +75,7 @@ bayesian = ["quantum-or-lib[bayesian]"]
 scipy = ["quantum-or-lib[scipy]"]
 all-optimizers = ["quantum_or_lib[all-optimizers]"]
 
-all = ["quantum-or-lib[all]", "quantum-or-problems[vqa,tsp,influence,analysis]"]
+all = ["quantum-or-lib[all]", "quantum-or-problems[vqa,tsp,influence,analysis,fast]"]
 
 [tool.uv]
 conflicts = [

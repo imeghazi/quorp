@@ -4,6 +4,7 @@ from .group import GroupEncoding
 from .lehmer import LehmerEncoding
 from .miller import MillerEncoding
 from .one_hot import OneHotEncoding
+from .one_hot_fixed import OneHotFixedEncoding
 from .random import RandomTSP
 from .truncated_group import TruncatedGroupEncoding
 
@@ -14,6 +15,7 @@ __all__ = [
     "LehmerEncoding",
     "MillerEncoding",
     "OneHotEncoding",
+    "OneHotFixedEncoding",
     "RandomTSP",
     "TruncatedGroupEncoding",
 ]

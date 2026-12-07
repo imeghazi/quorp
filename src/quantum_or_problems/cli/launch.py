@@ -83,11 +83,10 @@ def run_point(point: dict, spec_path: str | None = None, run_tag: str | None = N
             "slurm_job": os.environ.get("SLURM_ARRAY_JOB_ID") or os.environ.get("SLURM_JOB_ID"),
         }
     )
-    split = (
-        sharding.by_instance_run
-        if (point.get("slurm") or {}).get("shards") == "instance_runs"
-        else sharding.by_instance
-    )
+    split = {
+        "instance_runs": sharding.by_instance_run,
+        "items": sharding.by_item,
+    }.get((point.get("slurm") or {}).get("shards"), sharding.by_instance)
     items = split(experiment.all_work_items(), shard.shard_id, shard.n_shards)
     return experiment.run(
         work_items=items, shard_id=shard.shard_id, n_shards=shard.n_shards

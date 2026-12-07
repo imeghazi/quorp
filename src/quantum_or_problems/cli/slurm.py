@@ -15,7 +15,11 @@ Special `slurm:` keys (not passed to sbatch):
     shards:  number of array tasks; an int or a params key name
              (default: "instances", i.e. one task per instance), or
              "instance_runs": one task per (instance, run), i.e. one seed of
-             one instance with all its algorithms (instances x runs tasks).
+             one instance with all its algorithms (instances x runs tasks),
+             or "items": one task per (instance, algorithm, run), the
+             shortest tasks (instances x runs x algorithms tasks).
+    max_concurrent: at most this many tasks of the array run at once
+             (--array=0-(n-1)%N); default: no limit.
     command: how to invoke the CLI on the node (default: "uv run qor").
     setup:   extra shell lines run before the command (module load ...).
 """
@@ -29,7 +33,7 @@ from quantum_or_problems.cli.spec import dump_point, point_label
 from quantum_or_problems.experiments.registry import SpecError
 
 ENV_PREFIX = "QOR_SLURM_"
-SPECIAL_KEYS = {"shards", "command", "setup"}
+SPECIAL_KEYS = {"shards", "command", "setup", "max_concurrent"}
 ALIASES = {"cpus": "cpus-per-task"}
 
 
@@ -53,9 +57,36 @@ def sbatch_options(point: dict) -> dict:
     for key, value in (point.get("slurm") or {}).items():
         if key in SPECIAL_KEYS or value is None:
             continue
+        if key == "time" and isinstance(value, dict):
+            value = time_for_size(value, point.get("params", {}).get("size"))
         key = ALIASES.get(key, key.replace("_", "-"))
         opts[key] = value
     return opts
+
+
+def time_for_size(table: dict, size) -> str:
+    """
+    Walltime of a point from a `slurm.time` table {max size: time}: the
+    time of the smallest key >= size, so sizes up to that key get it.
+
+        slurm:
+          time: {12: "2:00:00", 22: "12:00:00", 42: "48:00:00"}
+
+    gives 2 h to sizes <= 12, 12 h to 13..22, 48 h to 23..42.
+
+    Raises:
+        SpecError: if the point has no size, or the size exceeds every key.
+    """
+    if size is None:
+        raise SpecError("slurm.time given by size, but the point has no params.size.")
+    try:
+        keys = sorted(int(k) for k in table)
+    except (TypeError, ValueError):
+        raise SpecError(f"slurm.time table keys must be sizes, got {list(table)}.") from None
+    for k in keys:
+        if size <= k:
+            return table[k] if k in table else table[str(k)]
+    raise SpecError(f"slurm.time has no entry for size {size} (largest: {keys[-1]}).")
 
 
 def n_shards(point: dict) -> int:
@@ -67,6 +98,16 @@ def n_shards(point: dict) -> int:
             if params.get(key) is None:
                 raise SpecError(f"slurm.shards: instance_runs needs params.{key}.")
         return max(1, params["instances"] * params["runs"])
+    if shards == "items":
+        params = point["params"]
+        for key in ("instances", "runs"):
+            if params.get(key) is None:
+                raise SpecError(f"slurm.shards: items needs params.{key}.")
+        # Building the point only makes the algorithm configs (cheap).
+        from quantum_or_problems.experiments import build
+
+        n_algos = len(build(point["builder"], params)["algorithms"])
+        return max(1, params["instances"] * params["runs"] * n_algos)
     if isinstance(shards, str):
         if point["params"].get(shards) is None:
             raise SpecError(
@@ -100,7 +141,8 @@ def render(
         "job-name": name,
         "output": os.path.join(log_dir, "%A_%a.out"),
         "error": os.path.join(log_dir, "%A_%a.err"),
-        "array": f"0-{n - 1}",
+        "array": f"0-{n - 1}"
+        + (f"%{slurm['max_concurrent']}" if slurm.get("max_concurrent") else ""),
         "nodes": 1,
         "ntasks": 1,
         **sbatch_options(point),
