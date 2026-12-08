@@ -1,7 +1,7 @@
-# Block 2, plain VQE (state of the art: CVaR-VQE, Barkoutsos 2020) on the
-# Miller encoding: Iterative with a single round IS the plain inner run.
+# Block 2, plain sampling-based VQE (state of the art: CVaR-VQE, Barkoutsos
+# 2020) on the Miller encoding: one optimisation run, no 2-opt round.
 name: block2_vqe
-builder: tsp_iterative
+builder: tsp_vqe
 runner: numpy
 grid:
   size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
@@ -10,15 +10,11 @@ params:
   runs: 5
   run_seed: 0
   optimum: null             # c* from the random-optima cache (scripts/compute_random_optima.py)
-  rounds: 1
-  iters: 1000
+  iters: 5000               # max COBYLA iterations (one circuit each); TO SET FROM THE PILOT
   shots: 200
   tol: 0.01
   patience: 50
-  inners: [cvar_vqe]
-  inner_iters: { cvar_vqe: 5000 }   # TO SET FROM THE PILOT
   cvar_alpha: 0.1
-  recenters: [two_opt_best]
   encodings: [miller]
 output: { dir: results, format: parquet, level: compact }
-slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 200 }
+slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

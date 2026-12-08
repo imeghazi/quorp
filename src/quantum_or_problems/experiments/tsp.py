@@ -7,7 +7,7 @@ TSP experiment builders and computations, referenced by name from YAML specs
 
 from functools import partial
 
-from quantum_or_lib.algorithms import FVQE, QAOA
+from quantum_or_lib.algorithms import FVQE, QAOA, CVaRVQE
 from quantum_or_lib.experiments import AlgorithmConfig, MetricsConfig, sweep
 
 from quantum_or_problems.experiments.registry import (
@@ -321,6 +321,54 @@ def build_qaoa(p) -> dict:
 
 
 _QAOA_MIXER_ENCODINGS = {"x": "one_hot", "xy": "one_hot_fixed"}
+
+
+@register_builder(
+    "tsp_vqe",
+    split=split_by_size,
+    split_name_keys=("size",),
+    defaults={
+        **_INSTANCE_DEFAULTS,
+        "iters": 1000,
+        "shots": 200,
+        "p_layers": 1,
+        "encodings": ["miller"],
+        "cvar_alpha": 0.1,
+        "tol": 0.01,
+        "patience": 50,
+        "min_iterations": 0,
+        "plateau": "energy",
+    },
+)
+def build_vqe(p) -> dict:
+    """
+    Plain sampling-based VQE on TSP (CVaRVQE, Barkoutsos 2020): one run of
+    the ansatz optimisation, no 2-opt round; one config per encoding.
+
+    The objective at theta is the CVaR_alpha of the sampled tour costs
+    (cvar_alpha = 1: the mean sampled cost, i.e. the textbook VQE energy
+    estimated from shots). Optimizer: COBYLA, one circuit per iteration.
+
+    params: size/seed/instances or file, runs, iters (max optimizer
+            iterations), shots, encodings, p_layers, cvar_alpha, tol,
+            patience, min_iterations, plateau (energy|best)
+    """
+    algorithms = sweep(
+        cls=CVaRVQE,
+        axes={"encoding": make_encodings(p["encodings"], _n_cities(p))},
+        problem_wrapper_factory=_wrap_with,
+        base_init_kwargs={"alpha": p["cvar_alpha"]},
+        base_run_kwargs={
+            "p": p["p_layers"],
+            "max_eval": p["iters"],
+            "num_shots": p["shots"],
+            "tol": p.get("tol"),
+            "patience": p["patience"],
+            "min_iterations": p.get("min_iterations") or None,
+            "plateau": None if p.get("plateau", "energy") == "energy" else p["plateau"],
+        },
+    )
+    return dict(algorithms=algorithms, **_instances(p, LehmerEncoding()))
 
 
 # Init kwargs of each inner algorithm of Iterative, from the params.

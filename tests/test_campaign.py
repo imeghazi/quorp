@@ -246,6 +246,16 @@ def test_builders_labels_and_ifvqe_config_id():
         build("tsp_iterative", dict(size=8, inners=["nope"]))
 
 
+def test_vqe_builder_is_a_single_sampled_cvar_vqe_run():
+    from quantum_or_lib.algorithms import CVaRVQE
+
+    algos = build("tsp_vqe", dict(size=6, iters=7, shots=50, cvar_alpha=0.25,
+                                  encodings=["miller", "lehmer"]))["algorithms"]
+    assert [a.name for a in algos] == ["CVaRVQE-miller", "CVaRVQE-lehmer"]
+    assert all(a.cls is CVaRVQE and a.init_kwargs == {"alpha": 0.25} for a in algos)
+    assert algos[0].run_kwargs == {"p": 1, "max_eval": 7, "num_shots": 50, "tol": 0.01, "patience": 50}
+
+
 def test_slurm_items_time_table_and_concurrency():
     point = {
         "name": "t", "builder": "tsp_classical", "runner": "numpy",

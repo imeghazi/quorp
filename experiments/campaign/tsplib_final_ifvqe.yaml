@@ -1,7 +1,3 @@
-# TSPLIB final, IFVQE + Miller: every TSPLIB instance below 42 cities, and
-# dantzig42. Same configuration as results/20261206-031033 (IterativeFVQE-miller),
-# whose gr24, fri26 and bayg29 runs are rerun here: they used the legacy
-# sampler and the code from before the batched path.
 name: tsplib_final_ifvqe
 builder: tsp_ifvqe_encodings
 runner: numpy
@@ -29,10 +25,8 @@ params:
   baseline_encodings: []
 output: { dir: results, format: parquet, level: compact }
 slurm:
-  # Walltime by size {max size: time}: 2.5 x the bound K_max x T_max x s/iter
-  # (pilots 20261208-0945*, scripts/estimate_campaign_cost.py --margin 2.5;
-  # 2.5 covers the node load seen in pilot_drift, up to 2.1x on average).
   time: {14: "2:00:00", 17: "3:00:00", 21: "4:00:00", 24: "5:00:00", 26: "6:00:00", 29: "10:00:00", 42: "19:00:00"}
   cpus: 1
   mem: 4G
   shards: items
+  max_concurrent: 50
