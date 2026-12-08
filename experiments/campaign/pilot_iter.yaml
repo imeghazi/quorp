@@ -1,0 +1,32 @@
+# Cost pilot: seconds per inner iteration of every Iterative configuration of
+# the campaign (encoding x inner x size). An iteration always does the same
+# work (FVQE: (2 qubits + 1) x shots samples, decoded and costed; CVaR-VQE:
+# shots), so a few iterations measure it, and scripts/estimate_campaign_cost.py
+# bounds a run by rounds x iters x s/iter (x the drift of pilot_drift.yaml).
+#
+# - 3 rounds of 20 iterations, no plateau stop: the estimator reads
+#   extra.round_times of rounds 1-2 (round 0 includes numba compilation).
+# - Random 2-opt moves: the run never stops early on no_2opt; the cost of an
+#   iteration does not depend on the recentering (or on the loop variant).
+# - Every round starts from the uniform state (all outcomes distinct): the
+#   most expensive iterations, so the bound is an upper one.
+# - One task per size (shards: 1): all its configurations on one node.
+#
+#   qor submit experiments/campaign/pilot_iter.yaml --dry-run
+name: pilot_iter
+builder: tsp_iterative
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 1
+  runs: 1
+  rounds: 3
+  iters: 20
+  shots: 200
+  tol: null
+  inners: [fvqe, cvar_vqe]
+  recenters: [two_opt_random]
+  encodings: [miller, lehmer, gray_trotter, random, group, truncated_group]
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: 1 }

@@ -38,6 +38,7 @@ base tour has been revisited C times.
 """
 
 import hashlib
+import time
 
 import numpy as np
 from quantum_or_lib.algorithms import CVaRVQE, FVQE
@@ -229,14 +230,16 @@ class Iterative:
         Returns:
             The OptimizationResult of the best round, with merged histories
             and extra = {num_rounds_used, round_lengths, round_best_costs,
-            round_stop_reasons, best_round, stop_reason, n_samples_total,
+            round_stop_reasons, round_times, best_round, stop_reason, n_samples_total,
             n_2opt_pairs_tested, n_cost_evals_total, n_2opt_moves,
             best_sampled_cost, inner, recenter, round_cost_evals,
             round_base_tours, n_revisits, first_cycle_round}.
             stop_reason is "no_2opt", "round_patience", "max_total_iters",
             "max_rounds", "cycle" or "tabu_exhausted". round_cost_evals[k]
             is the cumulative cost evaluations at the end of round k (its
-            search for the next move excluded). After run(), decode() and
+            search for the next move excluded); round_times[k] the wall
+            time (s) of round k's inner run (round 0 includes one-off costs
+            such as numba compilation; read by the cost pilots). After run(), decode() and
             problem.decode apply the moves active at the best round.
         """
         if n_rounds <= 0:
@@ -255,7 +258,7 @@ class Iterative:
         recenter = RECENTER[self.recenter_name]
 
         merged_histories: dict[str, list] = {}
-        round_lengths, round_best_costs, round_stop_reasons = [], [], []
+        round_lengths, round_best_costs, round_stop_reasons, round_times = [], [], [], []
         round_cost_evals, round_base_tours = [], []
         seen: dict[str, int] = {}
         n_revisits, first_cycle_round = 0, None
@@ -273,7 +276,9 @@ class Iterative:
                     break
                 kwargs["max_eval"] = min(kwargs["max_eval"], remaining)
 
+            start = time.perf_counter()
             result = self.inner.run(output_level=output_level, **kwargs)
+            round_times.append(time.perf_counter() - start)
 
             for key, values in result.histories.items():
                 merged_histories.setdefault(key, []).extend(values)
@@ -331,6 +336,7 @@ class Iterative:
             "round_lengths": round_lengths,
             "round_best_costs": round_best_costs,
             "round_stop_reasons": round_stop_reasons,
+            "round_times": round_times,
             "best_round": best_round,
             "stop_reason": stop_reason,
             "n_samples_total": n_samples_total,

@@ -1,0 +1,19 @@
+# Cost pilot, TSPLIB sizes outside the random grid: dantzig42 (151 Miller
+# qubits, the largest of tsplib_final_ifvqe.yaml). Same measurement as
+# pilot_iter.yaml (3 rounds x 20 iterations, round 0 discarded).
+name: pilot_iter_tsplib
+builder: tsp_iterative
+runner: numpy
+params:
+  file: [instances/tsplib/dantzig42.tsp]
+  opt_file: auto
+  runs: 1
+  rounds: 3
+  iters: 20
+  shots: 200
+  tol: null
+  inners: [fvqe]
+  recenters: [two_opt_random]
+  encodings: [miller]
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: 1 }

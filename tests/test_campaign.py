@@ -120,7 +120,9 @@ def test_iterative_counters(inner, recenter):
 def test_iterative_is_seeded():
     a = _iterative("fvqe", "two_opt_random", seed=5)[2]
     b = _iterative("fvqe", "two_opt_random", seed=5)[2]
-    assert a.extra == b.extra and a.final_best_cost == b.final_best_cost
+    timeless = lambda x: {k: v for k, v in x.items() if k != "round_times"}  # noqa: E731  (wall times)
+    assert timeless(a.extra) == timeless(b.extra) and a.final_best_cost == b.final_best_cost
+    assert len(a.extra["round_times"]) == a.extra["num_rounds_used"]
 
 
 def test_tabu_never_revisits_and_cycle_limit_stops():

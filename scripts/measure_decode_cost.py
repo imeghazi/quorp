@@ -1,11 +1,10 @@
 """
 scripts/measure_decode_cost.py
 
-Time of decoding + costing one sample, per encoding and size, measured
-locally: the encoding-dependent part of a variational iteration's cost.
-estimate_campaign_cost.py subtracts it from the pilot's Miller runs to get
-the simulation cost per sample (a function of the qubits only), then adds
-each encoding's own value back.
+Time of decoding + costing one sample, per encoding and size: the
+encoding-dependent part of a variational iteration's cost, to compare the
+encodings (the campaign's cost estimate measures whole iterations instead:
+experiments/campaign/pilot_iter.yaml, scripts/estimate_campaign_cost.py).
 
 Measured as FVQE evaluates since the batched path: problem.costs_from_bits()
 on batches of `--batch` uniformly random bit rows (the initial pi/2 state;

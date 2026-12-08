@@ -24,7 +24,7 @@ params:
   baseline_encodings: []
 output: { dir: results, format: parquet, level: compact }
 slurm:
-  # dantzig42: TO SET FROM pilot_round_tsplib (checkpointing if > 72 h).
+  # dantzig42: TO SET FROM pilot_iter_tsplib (checkpointing if > 72 h).
   time: {22: "12:00:00", 42: "72:00:00"}
   cpus: 1
   mem: 4G

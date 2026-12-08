@@ -1,38 +1,39 @@
 """
 scripts/estimate_campaign_cost.py
 
-Upper bound of the benchmark campaign's cost from the pilot runs (§5 of the
-plan): the pilot measures the time per unit of work of every algorithm on a
-few sizes, a power law in the number of qubits (or cities, for the
-permutation-space baselines) fills in the other sizes, and every campaign
-spec is expanded to bound each of its tasks:
+Upper bound of the benchmark campaign's cost from the pilot runs: the
+pilots measure the time per unit of work of every algorithm, and every
+campaign spec is expanded to bound each of its tasks:
 
-    Iterative (IFVQE, IVQE...)  rounds x max_eval x S x (sim(qubits) + dec(encoding, m))
-                                S = samples per iteration: (2 qubits + 1) x shots
-                                for FVQE (parameter shift), shots for CVaR-VQE;
-                                dec = decoding + cost time per sample, measured
-                                locally (scripts/measure_decode_cost.py); sim =
-                                simulation time per sample, from the pilot's
-                                Miller runs minus Miller's dec
+    Iterative (IFVQE, IVQE...)  rounds x max_eval x s/iter(inner, encoding, m)
+                                x drift + overhead
+                                s/iter: pilot_iter(.._tsplib).yaml, rounds 1+
+                                of extra.round_times (round 0 includes numba
+                                compilation); drift: pilot_drift.yaml, s/iter
+                                of the last rounds of a 200-round run over its
+                                first rounds (>= 1); overhead: the rest of a
+                                pilot run's time (compilation, 2-opt search)
     QAOA                        iters x s/eval(mixer, p, size) (sizes measured)
     GRASP                       max_cost_evals x s/eval(cities)
     PBIL                        pbil_iters x s/iter(qubits)
     TwoOptDescent               measured time (negligible)
 
+s/iter is measured at every size of the random grid, so the sizes in between
+(TSPLIB) are interpolated; beyond the measured sizes, a power law through
+the last three. An iteration does fixed work (FVQE: (2 qubits + 1) x shots
+samples), the pilot's iterations being the most expensive ones (uniform
+state, all outcomes distinct): the bound also assumes every round runs to
+max_eval and every run to its last round (rounds stopped at 240-670 of 1000
+iterations in results/20261206-031033), so it is about 2x the actual cost.
+
 Prints, per spec: tasks, bound of the longest task, total CPU-hours, and the
-suggested slurm.time table {size: 1.2 x the bound of that size's longest
-task}. The bound assumes rounds never stop on the plateau (rounds stopped
-at 300-430 of 1000 iterations in results/20261206-031033), so it is about
-2x the actual cost; the CPU-hours are an upper bound too.
+suggested slurm.time table {size: margin x the bound of that size's longest
+task}.
 
-Pilots must run the same code as the campaign: dec is the batched path's
-(costs_from_bits, numba for Miller), so runs from before it (e.g.
-results/20261206-031033, ~20x slower decoding) would put their decoding
-time into sim.
-
-    uv run python scripts/estimate_campaign_cost.py --decode-cost results/decode_cost.json \\
+    uv run python scripts/estimate_campaign_cost.py \\
         --pilot results/<pilot tag> \\
-        --specs experiments/campaign/block*.yaml experiments/campaign/classical_random.yaml
+        --specs experiments/campaign/block*.yaml experiments/campaign/classical_random.yaml \\
+            experiments/campaign/tsplib_final_*.yaml
 """
 
 import argparse
@@ -49,47 +50,41 @@ from quantum_or_problems.experiments import build
 from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
 
 
-class DecodeCost:
-    """dec(encoding, m): decoding + cost seconds per sample, interpolated in m."""
-
-    def __init__(self, path: str):
-        with open(path, encoding="utf-8") as f:
-            table = json.load(f)["seconds_per_sample"]
-        self.table = {
-            enc: (np.array(sorted(int(m) for m in v)), np.array([v[str(m)] for m in sorted(int(m) for m in v)]))
-            for enc, v in table.items()
-        }
-
-    def __call__(self, encoding: str, m: int) -> float:
-        if encoding not in self.table:
-            raise KeyError(f"No decoding time for {encoding!r}: run scripts/measure_decode_cost.py.")
-        ms, ss = self.table[encoding]
-        return float(np.interp(m, ms, ss))  # clamped to the end values outside
+DRIFT_MIN_ROUNDS = 50  # pilot runs with at least this many rounds measure the drift
 
 
-def samples_per_iter(inner: str, qubits: int, shots: int) -> int:
-    """Samples drawn per iteration: FVQE's parameter shift runs 2 circuits per
-    parameter (one per qubit at p = 1) + the evaluation; CVaR-VQE (COBYLA)
-    and PBIL one batch."""
-    return (2 * qubits + 1) * shots if inner == "fvqe" else shots
+def _s_per_iter(lengths, times, rounds) -> float | None:
+    """Seconds per iteration over the given rounds (None if no iteration)."""
+    n = sum(lengths[k] for k in rounds)
+    return sum(times[k] for k in rounds) / n if n else None
 
 
-def _measurements(runs: pl.DataFrame, dec: DecodeCost) -> dict:
+def _measurements(runs: pl.DataFrame) -> dict:
     """{(kind, key): [(x, seconds per unit)]} from pilot runs."""
     meas = defaultdict(list)
     for r in runs.iter_rows(named=True):
         x = json.loads(r["extra"]) if r.get("extra") else {}
         t, cls, q, m = r["time_to_solution"], r["algorithm_class"], r["num_qubits"], r["problem_size"]
         if cls in ("Iterative", "IterativeFVQE"):
-            inner = r.get("inner") or "fvqe"
-            iters = sum(x.get("round_lengths") or [0])
-            if iters:
-                # Simulation time per sample: measured time per sample minus
-                # the encoding's decoding time (a function of the qubits only).
-                per_sample = t / max(1, x.get("n_samples_total", 0))
-                sim = per_sample - dec(r["encoding"], m)
-                meas[("sim", "*")].append((q, max(sim, 1e-9)))
-                meas[("share", (inner, r["encoding"]))].append((m, dec(r["encoding"], m) / per_sample))
+            lengths, times = x.get("round_lengths") or [], x.get("round_times") or []
+            if len(times) < 2:
+                continue  # pilots before round_times, or a single round: round 0 includes compilation
+            key = (r.get("inner") or "fvqe", r["encoding"])
+            n_rounds = len(times)
+            # Long runs (pilot_drift): s/iter from the first fifth of the rounds,
+            # the drift from the last fifth (not counted twice).
+            k = n_rounds // 5 if n_rounds >= DRIFT_MIN_ROUNDS else n_rounds - 1
+            s_iter = _s_per_iter(lengths, times, range(1, 1 + k))
+            if s_iter is None:
+                continue
+            meas[("inner_iter", key)].append((m, s_iter))
+            if n_rounds >= DRIFT_MIN_ROUNDS:
+                last = _s_per_iter(lengths, times, range(n_rounds - k, n_rounds))
+                if last:
+                    meas[("drift", "*")].append((m, last / s_iter))
+            # Outside the rounds' iterations: compilation (in round 0), move search.
+            s_all = _s_per_iter(lengths, times, range(1, n_rounds))
+            meas[("overhead", "*")].append((m, max(0.0, t - sum(times[1:]) - lengths[0] * s_all)))
         elif cls == "PBIL":
             n = len(r.get("energy_history") or []) + 1
             meas[("iter", ("pbil_standalone", r["encoding"]))].append((q, t / n))
@@ -131,18 +126,39 @@ def _fit(points, extrapolate: bool = True):
     return lambda x: law(max(x, xs[0]))
 
 
+def _fit_interp(points):
+    """
+    s/iter(m) through measured sizes (median per m): log-log interpolation
+    between them, the smallest size's value below them, a power law through
+    the last three (two) sizes beyond them. None if no data.
+    """
+    by_x = defaultdict(list)
+    for x, y in points:
+        by_x[x].append(y)
+    xs = np.array(sorted(by_x), dtype=float)
+    ys = np.array([np.median(by_x[x]) for x in sorted(by_x)])
+    if len(xs) == 0:
+        return None
+    if len(xs) == 1:
+        return lambda x: float(ys[0] * max(x, xs[0]) / xs[0])  # linear beyond one point
+    b, a = np.polyfit(np.log(xs[-3:]), np.log(ys[-3:]), 1)
+
+    def f(x):
+        if x > xs[-1]:
+            return float(np.exp(a) * x**b)
+        return float(np.exp(np.interp(np.log(max(x, xs[0])), np.log(xs), np.log(ys))))
+
+    return f
+
+
 def task_bound(config, size, fits) -> float | None:
     """Upper bound (s) of one run of `config` at `size` cities; None if unknown."""
     cls, init, run, tags = config.cls.__name__, config.init_kwargs, config.run_kwargs, config.tags
     if cls in ("Iterative", "IterativeFVQE"):
-        inner = init.get("inner", "fvqe")
-        enc = tags.get("encoding")
-        sim = fits.get(("sim", "*"))
-        if sim is None:
+        f = fits.get(("inner_iter", (init.get("inner", "fvqe"), tags.get("encoding"))))
+        if f is None:
             return None
-        q = TSPEncoding.from_name(enc, size).num_qubits(size)
-        per_iter = samples_per_iter(inner, q, run["num_shots"]) * (sim(q) + fits["dec"](enc, size))
-        return run["n_rounds"] * run["max_eval"] * per_iter
+        return run["n_rounds"] * run["max_eval"] * f(size) * fits["drift"] + fits["overhead"]
     if cls == "PBIL":
         f = fits.get(("iter", ("pbil_standalone", tags.get("encoding")))) or fits.get(
             ("iter", ("pbil", tags.get("encoding")))
@@ -169,27 +185,26 @@ def main(argv=None):
     parser.add_argument("--pilot", nargs="+", required=True, help="Pilot run folders (results/<tag>).")
     parser.add_argument("--specs", nargs="+", required=True, help="Campaign spec files.")
     parser.add_argument("--margin", type=float, default=1.2, help="slurm.time = margin x bound.")
-    parser.add_argument("--decode-cost", default="results/decode_cost.json",
-                        help="Output of scripts/measure_decode_cost.py.")
     args = parser.parse_args(argv)
 
     runs = load_results(args.pilot)
-    dec = DecodeCost(args.decode_cost)
-    meas = _measurements(runs, dec)
+    meas = _measurements(runs)
     fits = {
-        k: _fit(v, extrapolate=not str(k[1]).startswith("QAOA"))
+        k: _fit_interp(v) if k[0] == "inner_iter" else _fit(v, extrapolate=not str(k[1]).startswith("QAOA"))
         for k, v in meas.items()
-        if k[0] != "share"
+        if k[0] not in ("drift", "overhead")
     }
-    fits["dec"] = dec
+    drifts = [d for _, d in meas.get(("drift", "*"), [])]
+    fits["drift"] = max([1.0, *drifts])
+    fits["overhead"] = max([0.0, *(o for _, o in meas.get(("overhead", "*"), []))])
     print("Measured (x values):")
     for (kind, key), pts in sorted(meas.items(), key=str):
-        if kind != "share":
-            print(f"  {kind:5s} {str(key):40s} x={sorted({x for x, _ in pts})}")
-    print("\nDecoding share of the measured time per sample (by m):")
-    for (kind, key), pts in sorted(meas.items(), key=str):
-        if kind == "share":
-            print(f"  {key[0]:9s} {key[1]:10s} " + ", ".join(f"m={m}: {v:.0%}" for m, v in sorted(pts)))
+        if kind not in ("drift", "overhead"):
+            print(f"  {kind:10s} {str(key):40s} x={sorted({x for x, _ in pts})}")
+    print("\nDrift (s/iter of the last rounds / first rounds, pilot_drift): "
+          + (", ".join(f"m={m}: {d:.2f}" for m, d in sorted(meas[("drift", "*")])) if drifts else "not measured")
+          + f" -> x{fits['drift']:.2f}")
+    print(f"Per-run overhead (compilation, 2-opt search): <= {fits['overhead']:.1f} s")
 
     grand = 0.0
     for spec_file in args.specs:
