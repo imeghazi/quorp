@@ -9,9 +9,9 @@ each encoding's own value back.
 
 Measured as FVQE evaluates since the batched path: problem.costs_from_bits()
 on batches of `--batch` uniformly random bit rows (the initial pi/2 state;
-one FVQE iteration at m = 29 draws 37,400): vectorized decoding for the
-encodings that have decode_batch (Miller, compiled with numba when the
-"fast" extra is installed), row by row otherwise. --strings times the
+one FVQE iteration at m = 29 draws 37,400): compiled decoding (decode_batch,
+kernels/, every encoding but one-hot) when the "fast" extra is installed,
+row by row otherwise. --strings times the
 former path instead, problem.costs() on bitstrings. The decode cache is
 disabled (every sample decoded: the worst case, as for an upper bound).
 

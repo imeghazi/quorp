@@ -18,5 +18,10 @@ def decode_golden():
 
 
 @pytest.fixture(scope="session")
-def e2e_golden():
+def e2e_golden():  # legacy sampler (NumpyFastRunner(legacy_sampling=True))
     return _load("e2e_golden.json.gz")
+
+
+@pytest.fixture(scope="session")
+def e2e_golden_sfc64():
+    return _load("e2e_golden_sfc64.json.gz")

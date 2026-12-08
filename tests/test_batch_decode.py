@@ -2,9 +2,10 @@
 Several points at once (FVQE.evaluate on a list of points ->
 runner.execute_compiled on a list of parameter dicts, vectorized by
 NumpyFastRunner -> TSPProblem.costs_from_bits on Counts.bits ->
-MillerEncoding.decode_batch, with or without numba) give exactly what one
-point and one bitstring at a time give. The compiled decoders of the
-other encodings (_numba_decode) give what their decode gives.
+TSPEncoding.decode_batch) give exactly what one point and one bitstring at
+a time give. Every encoding's compiled kernel (kernels/) gives what its
+decode gives; without numba, decode_batch returns None and the rows are
+decoded one by one.
 """
 
 import hashlib
@@ -16,30 +17,19 @@ from quantum_or_lib.algorithms import FVQE, CVaRVQE
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import NumpyFastRunner
 
+from quantum_or_problems.problems.travelling_salesman import _numba
 from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import Iterative
 from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.encodings import _miller_numba, _numba_decode
-from quantum_or_problems.problems.travelling_salesman.encodings.miller import MillerEncoding
+from quantum_or_problems.problems.travelling_salesman.kernels._blake2b import blake2b
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+
+needs_numba = pytest.mark.skipif(not _numba.AVAILABLE, reason="numba not installed (extra 'fast')")
 
 ENCODINGS = ["miller", "lehmer", "gray_trotter", "random", "group", "truncated_group"]
 
 
 def _strings(bits):
     return ["".join(map(str, row)) for row in bits]
-
-
-@pytest.mark.parametrize("use_numba", [False, True])
-def test_miller_decode_batch_matches_decode(use_numba):
-    if use_numba and not _miller_numba.AVAILABLE:
-        pytest.skip("numba not installed (extra 'fast')")
-    enc = MillerEncoding()
-    enc.use_numba = use_numba
-    rng = np.random.default_rng(0)
-    for n in range(3, 59):
-        bits = rng.integers(0, 2, size=(400, enc.num_qubits(n)), dtype=np.uint8)
-        expected = np.array([enc.decode(s, n) for s in _strings(bits)])
-        np.testing.assert_array_equal(enc.decode_batch(bits, n), expected, err_msg=f"n={n}")
 
 
 def _bits_of(value: int, q: int, lsb_first: bool = False) -> np.ndarray:
@@ -55,14 +45,11 @@ def _boundary_rows(encoding, n, q):
     return np.array([_bits_of(v, q, lsb_first) for v in sorted(values)])
 
 
-NUMBA_ENCODINGS = ["lehmer", "gray_trotter", "random", "truncated_group", "group"]
-
-
-@pytest.mark.skipif(not _numba_decode.AVAILABLE, reason="numba not installed (extra 'fast')")
-@pytest.mark.parametrize("encoding", NUMBA_ENCODINGS)
+@needs_numba
+@pytest.mark.parametrize("encoding", ENCODINGS)
 def test_decode_batch_matches_decode(encoding):
     rng = np.random.default_rng(0)
-    first = 3 if "group" in encoding else 2
+    first = 2 if encoding in ("lehmer", "gray_trotter", "random") else 3
     for n in [*range(first, 33), 42, 58]:
         enc = TSPEncoding.from_name(encoding, n)
         enc.decode_cache_size = 0
@@ -72,7 +59,7 @@ def test_decode_batch_matches_decode(encoding):
         np.testing.assert_array_equal(enc.decode_batch(bits, n), expected, err_msg=f"n={n}")
 
 
-@pytest.mark.skipif(not _numba_decode.AVAILABLE, reason="numba not installed (extra 'fast')")
+@needs_numba
 def test_numba_blake2b_matches_hashlib():
     rng = np.random.default_rng(1)
     work, out = np.zeros(16, np.uint64), np.zeros(64, np.uint8)
@@ -80,14 +67,14 @@ def test_numba_blake2b_matches_hashlib():
         for digest_size in (1, 7, 8, 11, 33, 64):
             msg = np.zeros(128, np.uint8)
             msg[:n] = rng.integers(0, 256, n)
-            _numba_decode.blake2b(msg, n, digest_size, work, out)
+            blake2b(msg, n, digest_size, work, out)
             expected = hashlib.blake2b(bytes(msg[:n]), digest_size=digest_size).digest()
             assert bytes(out[:digest_size]) == expected, (n, digest_size)
 
 
-@pytest.mark.parametrize("encoding", NUMBA_ENCODINGS)
+@pytest.mark.parametrize("encoding", ENCODINGS)
 def test_decode_batch_without_numba_falls_back_to_rows(encoding, monkeypatch):
-    monkeypatch.setattr(_numba_decode, "AVAILABLE", False)
+    monkeypatch.setattr(_numba, "AVAILABLE", False)
     n = 6
     problem = TSPProblem.load(size=n, seed=1, encoding=TSPEncoding.from_name(encoding, n))
     bits = np.random.default_rng(1).integers(0, 2, size=(50, problem.num_qubits), dtype=np.uint8)
@@ -101,6 +88,21 @@ def test_costs_from_bits_matches_costs(encoding):
     problem = TSPProblem.load(size=n, seed=1, encoding=TSPEncoding.from_name(encoding, n))
     bits = np.random.default_rng(1).integers(0, 2, size=(300, problem.num_qubits), dtype=np.uint8)
     np.testing.assert_array_equal(problem.costs_from_bits(bits), problem.costs(_strings(bits)))
+
+
+@needs_numba
+@pytest.mark.parametrize("n", [3, 7, 29])
+def test_compiled_tour_costs_match_numpy(n, monkeypatch):
+    """kernels/tour_costs: the same floats as the numpy path, invalid tours included."""
+    problem = TSPProblem.load(size=n, seed=1)
+    rng = np.random.default_rng(n)
+    tours = np.array([rng.permutation(n) for _ in range(500)])
+    invalid = tours.copy()
+    invalid[3, 0] = invalid[3, 1]
+    compiled = [problem._tour_costs(tours), problem._tour_costs(invalid)]
+    monkeypatch.setattr(_numba, "AVAILABLE", False)
+    for got, arr in zip(compiled, [tours, invalid]):
+        np.testing.assert_array_equal(got, problem._tour_costs(arr))
 
 
 def test_costs_from_bits_follows_iterative_moves():

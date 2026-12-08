@@ -11,7 +11,7 @@ from functools import lru_cache
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
-from . import _numba_decode
+from ..kernels import lehmer as kernel
 from ._base import TSPEncoding
 
 
@@ -54,22 +54,9 @@ class LehmerEncoding(TSPEncoding):
             tour.append(cities.pop(idx))
         return tour
 
-    supports_batch = True
-
-    def decode_batch(self, bits, n_cities: int, xp=np):
-        """
-        decode() of every row of a (B, num_qubits) bit array at once, by a
-        compiled loop over the rows (_numba_decode.lehmer); None without numba.
-        """
-        bits = self._batch_input(bits, n_cities)
-        if bits is None:
-            return None
-        out = np.empty((len(bits), n_cities), dtype=np.int64)
-        _numba_decode.lehmer(
-            bits, n_cities, _numba_decode.n_limbs(bits.shape[1]),
-            _numba_decode.radix_groups(range(2, n_cities + 1)), out,
-        )
-        return out
+    def _decode_batch(self, bits, n_cities: int):
+        """decode_batch's kernel: kernels/lehmer.py."""
+        return kernel.decode(bits, n_cities)
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

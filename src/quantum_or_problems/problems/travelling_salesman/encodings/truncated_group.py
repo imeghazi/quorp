@@ -15,7 +15,7 @@ import math
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
-from . import _numba_decode
+from ..kernels import truncated_group as kernel
 from ._base import TSPEncoding
 from ._permutation_groups import (  # noqa: F401  (make_col_* re-exported)
     GroupUnranker,
@@ -94,23 +94,9 @@ class TruncatedGroupEncoding(TSPEncoding):
         rank = self._format.rank(bitstring)
         return self._unrank(rank)
 
-    supports_batch = True
-
-    def decode_batch(self, bits, n_cities: int, xp=np):
-        """
-        decode() of every row of a (B, num_qubits) bit array at once, by a
-        compiled loop over the rows (_numba_decode.truncated_group); None without numba.
-        """
-        bits = self._batch_input(bits, n_cities)
-        if bits is None:
-            return None
-        L = _numba_decode.n_limbs(self._format.size.bit_length())
-        out = np.empty((len(bits), self.n_cities), dtype=np.int64)
-        _numba_decode.truncated_group(
-            bits, L, *_numba_decode.format_arrays(self._format),
-            *_numba_decode.unranker_arrays(self._unrank), out,
-        )
-        return out
+    def _decode_batch(self, bits, n_cities: int):
+        """decode_batch's kernel: kernels/truncated_group.py."""
+        return kernel.decode(bits, self.n_cities, self._format, self._unrank)
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

@@ -24,6 +24,8 @@ from quantum_or_lib.core.problem import QuantumOptimizationProblem
 
 from quantum_or_problems._optional import require
 
+from . import _numba
+from .kernels.tour_costs import tour_costs as _tour_costs_kernel
 from .encodings._base import TSPEncoding
 from .encodings.one_hot import OneHotEncoding
 from .encodings.one_hot_fixed import OneHotFixedEncoding
@@ -318,14 +320,24 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         return self._tour_costs(np.asarray(tours, dtype=np.intp), tours)
 
     def _tour_costs(self, arr: np.ndarray, tours=None) -> np.ndarray:
-        """Costs of the (B, n) tours `arr` (cost() row by row if any is invalid)."""
+        """
+        Costs of the (B, n) tours `arr` (cost() row by row if any is
+        invalid). With numba (`fast` extra): one compiled pass per tour
+        (kernels/tour_costs.py), the same floats as the numpy path below.
+        """
         n = self.n_cities
-        if not (np.sort(arr, axis=1) == np.arange(n)).all():
-            return np.array([self.cost(t) for t in (arr.tolist() if tours is None else tours)])
         d = np.asarray(self.distance_matrix)
-        total = np.zeros(len(arr), dtype=np.result_type(d.dtype, np.float64))
-        for i in range(n):
-            total += d[arr[:, i], arr[:, (i + 1) % n]]
+        if _numba.AVAILABLE and d.dtype == np.float64 and n > 0 and arr.shape[1:] == (n,):
+            total = np.empty(len(arr))
+            valid = _tour_costs_kernel(arr.astype(np.int64, copy=False), np.ascontiguousarray(d), total)
+        else:
+            valid = (np.sort(arr, axis=1) == np.arange(n)).all()
+            if valid:
+                total = np.zeros(len(arr), dtype=np.result_type(d.dtype, np.float64))
+                for i in range(n):
+                    total += d[arr[:, i], arr[:, (i + 1) % n]]
+        if not valid:
+            return np.array([self.cost(t) for t in (arr.tolist() if tours is None else tours)])
         return total
 
     #: Permutation applied to every decoded tour by costs_from_bits

@@ -4,7 +4,7 @@ import math
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
-from . import _numba_decode
+from ..kernels import random as kernel
 from ._base import TSPEncoding
 
 
@@ -71,26 +71,11 @@ class RandomTSP(TSPEncoding):
 
         return perm
 
-    supports_batch = True
-
-    def decode_batch(self, bits, n_cities: int, xp=np):
-        """
-        decode() of every row of a (B, num_qubits) bit array at once, by a
-        compiled loop over the rows (_numba_decode.random_tsp); None without numba.
-        """
+    def _decode_batch(self, bits, n_cities: int):
+        """decode_batch's kernel: kernels/random.py."""
         if n_cities != self._n_cities:
             raise ValueError(f"RandomTSP built for {self._n_cities} cities, not {n_cities}.")
-        bits = self._batch_input(bits, n_cities)
-        if bits is None:
-            return None
-        L = _numba_decode.n_limbs(2 * self._half_bits)
-        out = np.empty((len(bits), n_cities), dtype=np.int64)
-        _numba_decode.random_tsp(
-            bits, n_cities, L, _numba_decode.radix_groups(range(2, n_cities + 1)), self._half_bits,
-            _numba_decode.int_to_limbs(self._n_fact, L),
-            np.frombuffer(self._seed_bytes, dtype=np.uint8), out,
-        )
-        return out
+        return kernel.decode(bits, n_cities, self._half_bits, self._n_fact, self._seed_bytes)
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

@@ -51,7 +51,7 @@ tsp = [
 ] #python-tsp: exact optimum
 
 #speed
-fast = ["numba>=0.60"] # compiled decoding of the TSP encodings (encodings/_miller_numba.py, _numba_decode.py)
+fast = ["numba>=0.60"] # compiled TSP decoding and tour costs (problems/travelling_salesman/kernels/)
 
 #analyse
 influence = ["pyfwht>=2.0.1,<3"]

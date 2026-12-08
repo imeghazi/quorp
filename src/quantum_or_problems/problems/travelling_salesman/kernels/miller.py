@@ -1,39 +1,35 @@
 """
-tsp_problem/encodings/_miller_numba.py
-
-Miller decoding compiled with numba (optional: `uv sync --extra fast`):
-MillerEncoding.decode on every row of a bit array, as a loop compiled to
-machine code. About 20-40x faster than decode per bitstring and 7-15x
-faster than the numpy-vectorized decode_batch, whose gathers and scatters
-on a few small integers per sample cost ~10 ns per element.
-
-Same steps as miller._Step.apply, from the same precomputed tables
-(miller._compiled_plan), so the same tours; tests/test_batch_decode.py
-checks it against decode.
+MillerEncoding.decode of every row (see kernels/__init__.py): the same
+steps as miller._Step.apply, from the same precomputed plan
+(miller._compiled_plan), so the same tours.
 """
-
-from functools import lru_cache
 
 import numpy as np
 
-try:
-    import numba
-except ImportError:  # optional dependency
-    numba = None
-
-AVAILABLE = numba is not None
+from .._numba import jit
 
 
-@lru_cache(maxsize=None)
-def tables(N: int) -> tuple:
+def decode(bits: np.ndarray, n_cities: int, plan_tables: tuple) -> np.ndarray:
     """
-    The plan for N cities as arrays: base size, then per step k, n, the bit
-    slices (padded), i1_of (-1: no i_1), the z offsets and the recipes as
-    gather indices into E = [c_0..c_{k-1}, z_0..z_k].
-    """
-    from quantum_or_problems.problems.travelling_salesman.encodings.miller import _compiled_plan
+    (B, num_qubits) uint8 bits -> (B, n_cities) int64 tours, plan_tables =
+    tables(base size, steps) of the plan for n_cities.
 
-    _, base_n, steps = _compiled_plan(N)
+    Raises:
+        StopIteration: as _Step.apply, when no t qualifies.
+    """
+    out = np.empty((len(bits), n_cities), dtype=np.int64)
+    if _rows(bits, n_cities, *plan_tables, out) < 0:
+        raise StopIteration
+    out -= 1
+    return out
+
+
+def tables(base_n: int, steps) -> tuple:
+    """
+    The plan (base size, _Step objects) as arrays: base size, then per
+    step k, n, the bit slices (padded), i1_of (-1: no i_1), the z offsets
+    and the recipes as gather indices into E = [c_0..c_{k-1}, z_0..z_k].
+    """
     S = len(steps)
     K = max((s.k for s in steps), default=1)
     L = max((len(s.i1_of) for s in steps), default=1)
@@ -52,10 +48,11 @@ def tables(N: int) -> tuple:
     return base_n, ks, ns, slices, i1_lut, z_offset, recipe
 
 
-def _decode_all(bits, N, base_n, ks, ns, slices, i1_lut, z_offset, recipe, out):
+@jit
+def _rows(bits, N, base_n, ks, ns, slices, i1_lut, z_offset, recipe, out):
     """
-    out[b] = Miller tour (1-indexed) of bits[b]. Returns -1 (no i_1 for a
-    large value: decode raises StopIteration) or 0.
+    Every row: out[b] = Miller tour (1-indexed) of bits[b]. Returns -1 (no
+    i_1 for a large value: decode raises StopIteration) or 0.
     """
     B = bits.shape[0]
     K = slices.shape[1]
@@ -142,17 +139,3 @@ def _decode_all(bits, N, base_n, ks, ns, slices, i1_lut, z_offset, recipe, out):
         for j in range(N):
             out[b, j] = tour[j]
     return 0
-
-
-if AVAILABLE:
-    _decode_all = numba.njit(cache=False, nogil=True)(_decode_all)
-
-
-def decode(bits: np.ndarray, N: int) -> np.ndarray:
-    """(B, num_qubits) uint8 bits -> (B, N) int64 0-indexed tours."""
-    bits = np.ascontiguousarray(bits, dtype=np.uint8)
-    out = np.empty((bits.shape[0], N), dtype=np.int64)
-    if _decode_all(bits, N, *tables(N), out) < 0:
-        raise StopIteration  # as _Step.apply: no t qualifies
-    out -= 1
-    return out

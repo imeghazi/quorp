@@ -7,8 +7,11 @@ An encoding defines how a TSP permutation is mapped to/from a qubit register.
 
 import functools
 from abc import ABC, abstractmethod
+from typing import final
 
 import numpy as np
+
+from .. import _numba
 
 _MISS = object()
 
@@ -137,48 +140,47 @@ class TSPEncoding(ABC):
             Invalid encodings may return None or a repeated-city list.
         """
 
-    #: True when decode_batch is implemented (decoding of many bitstrings
-    #: at once); it may still return None (e.g. compiled decoders without
-    #: numba), and callers then decode the rows one by one.
-    supports_batch: bool = False
+    @property
+    def supports_batch(self) -> bool:
+        """True when the encoding has a compiled batch decoder (_decode_batch)."""
+        return type(self)._decode_batch is not TSPEncoding._decode_batch
 
-    def decode_batch(self, bits, n_cities: int, xp=np):
+    @final
+    def decode_batch(self, bits, n_cities: int):
         """
-        Vectorized decode of many bitstrings at once (optional).
+        decode() of every row of a bit array at once, by the encoding's
+        compiled kernel (kernels/<encoding>.py, numba, extra "fast").
 
         Args:
             bits:     (B, num_qubits) uint8 array, bits[:, j] = bitstring[j]
                       (qubit j, the most significant bit first, as in the
                       measured strings).
             n_cities: number of cities.
-            xp:       array namespace (numpy, or cupy on a GPU).
 
         Returns:
-            (B, n_cities) integer array of tours, row b equal to
-            decode(bitstring of row b), or None when the encoding has no
-            batch decoder (supports_batch False) or it is unavailable (the
-            compiled ones need numba, extra "fast"): decode the rows one by
+            (B, n_cities) int64 array of 0-indexed tours, row b equal to
+            decode(bitstring of row b); or None when the encoding has no
+            kernel (one-hot) or numba is missing: decode the rows one by
             one then (see TSPProblem.costs_from_bits).
-        """
-        return None
 
-    def _batch_input(self, bits, n_cities: int):
+        Raises:
+            ValueError: bits not of shape (B, num_qubits(n_cities)).
         """
-        decode_batch's input as a contiguous uint8 array, after checking
-        its shape; None when numba (extra "fast") is missing: the compiled
-        decoders (_numba_decode) need it, the rows are decoded one by one
-        then.
-        """
-        from . import _numba_decode
-
         expected = self.num_qubits(n_cities)
         if bits.ndim != 2 or bits.shape[1] != expected:
             raise ValueError(
                 f"{self.name} for N={n_cities} expects (B, {expected}) bits, got {tuple(bits.shape)}."
             )
-        if not _numba_decode.AVAILABLE:
+        if not self.supports_batch or not _numba.AVAILABLE:
             return None
-        return np.ascontiguousarray(bits, dtype=np.uint8)
+        return self._decode_batch(np.ascontiguousarray(bits, dtype=np.uint8), n_cities)
+
+    def _decode_batch(self, bits: np.ndarray, n_cities: int) -> np.ndarray:
+        """
+        The kernel call of decode_batch: bits already checked, contiguous
+        uint8, numba available. Encodings with a kernel override it.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
