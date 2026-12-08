@@ -246,14 +246,21 @@ def test_builders_labels_and_ifvqe_config_id():
         build("tsp_iterative", dict(size=8, inners=["nope"]))
 
 
-def test_vqe_builder_is_a_single_sampled_cvar_vqe_run():
-    from quantum_or_lib.algorithms import CVaRVQE
+def test_vqe_builder_is_a_single_plain_sampled_vqe_run():
+    from quantum_or_lib.algorithms import SampledVQE
 
-    algos = build("tsp_vqe", dict(size=6, iters=7, shots=50, cvar_alpha=0.25,
+    algos = build("tsp_vqe", dict(size=6, iters=7, shots=50, lr=0.3, optimizers=["parameter_shift", "cobyla"],
                                   encodings=["miller", "lehmer"]))["algorithms"]
-    assert [a.name for a in algos] == ["CVaRVQE-miller", "CVaRVQE-lehmer"]
-    assert all(a.cls is CVaRVQE and a.init_kwargs == {"alpha": 0.25} for a in algos)
+    assert [a.name for a in algos] == [
+        "SampledVQE-parameter_shift-miller", "SampledVQE-parameter_shift-lehmer",
+        "SampledVQE-cobyla-miller", "SampledVQE-cobyla-lehmer",
+    ]
+    assert all(a.cls is SampledVQE for a in algos)
+    reprs = [a.init_kwargs["optimizer"].config_repr() for a in algos]
+    assert "lr=0.3" in reprs[0] and "ParameterShift" in reprs[0] and "COBYLA" in reprs[2]
     assert algos[0].run_kwargs == {"p": 1, "max_eval": 7, "num_shots": 50, "tol": 0.01, "patience": 50}
+    with pytest.raises(SpecError):
+        build("tsp_vqe", dict(size=6, optimizers=["adam"]))
 
 
 def test_slurm_items_time_table_and_concurrency():
@@ -290,3 +297,21 @@ def test_unmerged_shards_are_all_read(tmp_path, n):
         pl.DataFrame({"algorithm": ["A"], "instance_id": ["x"], "run_index": [i]}).write_parquet(path)
     runs = _read_kind(str(tmp_path), "runs", dedup_by=("algorithm", "instance_id", "run_index"))
     assert sorted(runs["run_index"].to_list()) == list(range(n))
+
+
+def test_merge_skips_unfinished_experiments_and_merges_the_others(tmp_path, capsys):
+    """qor merge on a run folder: an experiment with missing shard files is
+    reported and left alone, the complete ones are still merged (exit 1)."""
+    import polars as pl
+
+    from quantum_or_problems.cli.__main__ import main
+
+    for name, present in (("a_done", [1, 2, 3]), ("b_running", [1, 3])):
+        exp = tmp_path / name
+        exp.mkdir()
+        for i in present:
+            pl.DataFrame({"x": [i]}).write_parquet(exp / f"influence-{i}_of_3.parquet")
+    assert main(["merge", str(tmp_path)]) == 1
+    assert sorted(pl.read_parquet(tmp_path / "a_done" / "influence-merged.parquet")["x"]) == [1, 2, 3]
+    assert not (tmp_path / "b_running" / "influence-merged.parquet").exists()
+    assert "b_running (influence: 1/3 missing (files [2]" in capsys.readouterr().err

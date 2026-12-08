@@ -1,5 +1,7 @@
-# Block 2, plain sampling-based VQE (state of the art: CVaR-VQE, Barkoutsos
-# 2020) on the Miller encoding: one optimisation run, no 2-opt round.
+# Block 2, plain sampling-based VQE (energy = mean sampled cost) on the
+# Miller encoding: one optimisation run, no 2-opt round. Optimizer:
+# parameter_shift (gradient descent, gradient sampled in batch as FVQE's)
+# and/or cobyla.
 name: block2_vqe
 builder: tsp_vqe
 runner: numpy
@@ -10,11 +12,12 @@ params:
   runs: 5
   run_seed: 0
   optimum: null             # c* from the random-optima cache (scripts/compute_random_optima.py)
-  iters: 5000               # max COBYLA iterations (one circuit each); TO SET FROM THE PILOT
+  iters: 1000               # max optimizer iterations
+  optimizers: [parameter_shift]
+  lr: 0.1                   # parameter_shift step = lr x grad E; TO SET FROM THE PILOT
   shots: 200
   tol: 0.01
   patience: 50
-  cvar_alpha: 0.1
   encodings: [miller]
 output: { dir: results, format: parquet, level: compact }
 slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

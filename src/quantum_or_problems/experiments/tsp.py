@@ -7,7 +7,7 @@ TSP experiment builders and computations, referenced by name from YAML specs
 
 from functools import partial
 
-from quantum_or_lib.algorithms import FVQE, QAOA, CVaRVQE
+from quantum_or_lib.algorithms import FVQE, QAOA, SampledVQE
 from quantum_or_lib.experiments import AlgorithmConfig, MetricsConfig, sweep
 
 from quantum_or_problems.experiments.registry import (
@@ -323,6 +323,23 @@ def build_qaoa(p) -> dict:
 _QAOA_MIXER_ENCODINGS = {"x": "one_hot", "xy": "one_hot_fixed"}
 
 
+def _as_list(v) -> list:
+    return v if isinstance(v, list) else [v]
+
+
+# Optimizers of SampledVQE (tsp_vqe), by name.
+def _vqe_optimizer(name: str, p):
+    from quantum_or_lib.algorithms.optimizers.gradient_descent import GradientDescent
+    from quantum_or_lib.algorithms.optimizers.gradients.parameter_shift import ParameterShift
+    from quantum_or_lib.algorithms.optimizers.scipy_optimizer import ScipyOptimizer
+
+    if name == "parameter_shift":
+        return GradientDescent(ParameterShift(), lr=p["lr"])
+    if name == "cobyla":
+        return ScipyOptimizer(method="COBYLA", relative_tol=True)
+    raise SpecError(f"Unknown optimizer {name!r}. Available: ['parameter_shift', 'cobyla']")
+
+
 @register_builder(
     "tsp_vqe",
     split=split_by_size,
@@ -333,7 +350,8 @@ _QAOA_MIXER_ENCODINGS = {"x": "one_hot", "xy": "one_hot_fixed"}
         "shots": 200,
         "p_layers": 1,
         "encodings": ["miller"],
-        "cvar_alpha": 0.1,
+        "optimizers": ["parameter_shift"],
+        "lr": 0.1,
         "tol": 0.01,
         "patience": 50,
         "min_iterations": 0,
@@ -342,32 +360,42 @@ _QAOA_MIXER_ENCODINGS = {"x": "one_hot", "xy": "one_hot_fixed"}
 )
 def build_vqe(p) -> dict:
     """
-    Plain sampling-based VQE on TSP (CVaRVQE, Barkoutsos 2020): one run of
-    the ansatz optimisation, no 2-opt round; one config per encoding.
+    Plain sampling-based VQE on TSP (SampledVQE): one run of the ansatz
+    optimisation, no 2-opt round; one config per optimizer x encoding.
 
-    The objective at theta is the CVaR_alpha of the sampled tour costs
-    (cvar_alpha = 1: the mean sampled cost, i.e. the textbook VQE energy
-    estimated from shots). Optimizer: COBYLA, one circuit per iteration.
+    The energy at theta is the mean cost of the sampled tours (the VQE
+    energy estimated from shots). Optimizers:
+        parameter_shift  gradient descent, theta <- theta - lr x grad E, the
+                         gradient by the parameter-shift rule (2 x params
+                         shifted points per iteration, sampled together)
+        cobyla           COBYLA (gradient-free, one circuit per iteration)
 
     params: size/seed/instances or file, runs, iters (max optimizer
-            iterations), shots, encodings, p_layers, cvar_alpha, tol,
-            patience, min_iterations, plateau (energy|best)
+            iterations), shots, encodings, p_layers, optimizers, lr (of
+            parameter_shift), tol, patience, min_iterations, plateau
+            (energy|best)
     """
-    algorithms = sweep(
-        cls=CVaRVQE,
-        axes={"encoding": make_encodings(p["encodings"], _n_cities(p))},
-        problem_wrapper_factory=_wrap_with,
-        base_init_kwargs={"alpha": p["cvar_alpha"]},
-        base_run_kwargs={
-            "p": p["p_layers"],
-            "max_eval": p["iters"],
-            "num_shots": p["shots"],
-            "tol": p.get("tol"),
-            "patience": p["patience"],
-            "min_iterations": p.get("min_iterations") or None,
-            "plateau": None if p.get("plateau", "energy") == "energy" else p["plateau"],
-        },
-    )
+    encodings = make_encodings(p["encodings"], _n_cities(p))
+    run_kwargs = {
+        "p": p["p_layers"],
+        "max_eval": p["iters"],
+        "num_shots": p["shots"],
+        "tol": p.get("tol"),
+        "patience": p["patience"],
+        "min_iterations": p.get("min_iterations") or None,
+        "plateau": None if p.get("plateau", "energy") == "energy" else p["plateau"],
+    }
+    algorithms = [
+        AlgorithmConfig(
+            cls=SampledVQE,
+            problem_wrapper=_wrap_with(encoding),
+            tags={"optimizer": name, "encoding": enc_name},
+            init_kwargs={"optimizer": _vqe_optimizer(name, p)},
+            run_kwargs={k: v for k, v in run_kwargs.items() if v is not None},
+        )
+        for name in _as_list(p["optimizers"])
+        for enc_name, encoding in encodings.items()
+    ]
     return dict(algorithms=algorithms, **_instances(p, LehmerEncoding()))
 
 
@@ -438,21 +466,18 @@ def build_iterative(p) -> dict:
         Iterative,
     )
 
-    def as_list(v):
-        return v if isinstance(v, list) else [v]
-
     n = _n_cities(p)
     encodings = make_encodings(p["encodings"], n)
     inner_iters = p.get("inner_iters") or {}
     algorithms = []
-    for inner in as_list(p["inners"]):
+    for inner in _as_list(p["inners"]):
         if inner not in INNER:
             raise SpecError(f"Unknown inner {inner!r}. Available: {list(INNER)}")
-        for recenter in as_list(p["recenters"]):
+        for recenter in _as_list(p["recenters"]):
             recenter = RECENTER_ALIASES.get(recenter, recenter)
             if recenter not in RECENTER:
                 raise SpecError(f"Unknown recenter {recenter!r}. Available: {list(RECENTER)}")
-            for variant in as_list(p["loop_variants"]):
+            for variant in _as_list(p["loop_variants"]):
                 if variant not in _LOOP_VARIANTS:
                     raise SpecError(
                         f"Unknown loop variant {variant!r}. Available: {list(_LOOP_VARIANTS)}"

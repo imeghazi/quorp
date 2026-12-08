@@ -101,8 +101,34 @@ def cmd_merge(args) -> int:
         if not targets:
             print(f"No shard files found in {path}.", file=sys.stderr)
         for exp_dir in targets:
+            # An experiment whose tasks have not all finished is reported and
+            # skipped; the others are still merged.
+            missing = _missing_shards(exp_dir)
+            if missing:
+                print(f"Incomplete, not merged: {exp_dir} ({missing})", file=sys.stderr)
+                status = 1
+                continue
             merge_experiment(exp_dir, delete_shards=args.delete_shards)
     return status
+
+
+def _missing_shards(exp_dir: str) -> str:
+    """Shard files not yet written in exp_dir, as "kind: k/n missing (ids)"; "" if none."""
+    from quantum_or_lib.io import build_path, find_shard_groups
+    from quantum_or_lib.io.format import OutputFormat
+
+    parts = []
+    for (kind, ext), n in find_shard_groups(exp_dir).items():
+        absent = [
+            i + 1
+            for i in range(n)
+            if not os.path.exists(
+                build_path(exp_dir, "", "", OutputFormat(ext), kind=kind, shard_id=i, n_shards=n, include_id=False)
+            )
+        ]
+        if absent:
+            parts.append(f"{kind}: {len(absent)}/{n} missing (files {absent}, SLURM array index = file - 1)")
+    return "; ".join(parts)
 
 
 def cmd_list(args) -> int:
