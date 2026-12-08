@@ -51,7 +51,7 @@ tsp = [
 ] #python-tsp: exact optimum
 
 #speed
-fast = ["numba>=0.60"] # compiled Miller decoding (encodings/_miller_numba.py), ~20-40x faster
+fast = ["numba>=0.60"] # compiled decoding of the TSP encodings (encodings/_miller_numba.py, _numba_decode.py)
 
 #analyse
 influence = ["pyfwht>=2.0.1,<3"]

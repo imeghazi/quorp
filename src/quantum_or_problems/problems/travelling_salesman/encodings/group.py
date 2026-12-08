@@ -27,6 +27,7 @@ import math
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
+from . import _numba_decode
 from ._base import TSPEncoding
 from ._permutation_groups import (
     GroupUnranker,
@@ -86,6 +87,33 @@ class GroupEncoding(TSPEncoding):
         gamma = self._unrank_group(self._group_format.rank(bitstring[:split]))
         sigma = column_coset_unrank(self.n_cities, self._coset_format.rank(bitstring[split:]))
         return [gamma[s] for s in sigma]
+
+    supports_batch = True
+
+    def decode_batch(self, bits, n_cities: int, xp=np):
+        """
+        decode() of every row of a (B, num_qubits) bit array at once, by a
+        compiled loop over the rows (_numba_decode.group); None without numba.
+
+        Raises:
+            RuntimeError: invalid branch count in the coset walk (as decode).
+        """
+        bits = self._batch_input(bits, n_cities)
+        if bits is None:
+            return None
+        nd = _numba_decode
+        Lg = nd.n_limbs(self._group_format.size.bit_length())
+        Lc = nd.n_limbs(self._coset_format.size.bit_length())
+        out = np.empty((len(bits), self.n_cities), dtype=np.int64)
+        status = nd.group(
+            bits, self._group_format.num_bits,
+            Lg, *nd.format_arrays(self._group_format), *nd.unranker_arrays(self._unrank_group),
+            Lc, *nd.format_arrays(self._coset_format), *nd.coset_tables(self.n_cities, Lc),
+            out,
+        )
+        if status < 0:
+            raise RuntimeError("Invalid branch count")
+        return out
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

@@ -137,8 +137,9 @@ class TSPEncoding(ABC):
             Invalid encodings may return None or a repeated-city list.
         """
 
-    #: True when decode_batch is implemented (vectorized decoding of many
-    #: bitstrings at once); otherwise callers decode the rows one by one.
+    #: True when decode_batch is implemented (decoding of many bitstrings
+    #: at once); it may still return None (e.g. compiled decoders without
+    #: numba), and callers then decode the rows one by one.
     supports_batch: bool = False
 
     def decode_batch(self, bits, n_cities: int, xp=np):
@@ -155,10 +156,29 @@ class TSPEncoding(ABC):
         Returns:
             (B, n_cities) integer array of tours, row b equal to
             decode(bitstring of row b), or None when the encoding has no
-            vectorized decoder (supports_batch False): decode the rows one by
+            batch decoder (supports_batch False) or it is unavailable (the
+            compiled ones need numba, extra "fast"): decode the rows one by
             one then (see TSPProblem.costs_from_bits).
         """
         return None
+
+    def _batch_input(self, bits, n_cities: int):
+        """
+        decode_batch's input as a contiguous uint8 array, after checking
+        its shape; None when numba (extra "fast") is missing: the compiled
+        decoders (_numba_decode) need it, the rows are decoded one by one
+        then.
+        """
+        from . import _numba_decode
+
+        expected = self.num_qubits(n_cities)
+        if bits.ndim != 2 or bits.shape[1] != expected:
+            raise ValueError(
+                f"{self.name} for N={n_cities} expects (B, {expected}) bits, got {tuple(bits.shape)}."
+            )
+        if not _numba_decode.AVAILABLE:
+            return None
+        return np.ascontiguousarray(bits, dtype=np.uint8)
 
     @abstractmethod
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
