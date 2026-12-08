@@ -6,6 +6,7 @@ TSP experiment builders and computations, referenced by name from YAML specs
 """
 
 from functools import partial
+from itertools import product
 
 from quantum_or_lib.algorithms import FVQE, QAOA, SampledVQE
 from quantum_or_lib.experiments import AlgorithmConfig, MetricsConfig, sweep
@@ -327,17 +328,24 @@ def _as_list(v) -> list:
     return v if isinstance(v, list) else [v]
 
 
-# Optimizers of SampledVQE (tsp_vqe), by name.
-def _vqe_optimizer(name: str, p):
+VQE_OPTIMIZERS = ("parameter_shift", "cobyla")
+
+
+def vqe_optimizer(name: str, lr: float = 0.1):
+    """
+    Optimizer of SampledVQE by name (tsp_vqe specs and qor solve tsp-vqe):
+        parameter_shift  gradient descent with parameter-shift gradients, step lr
+        cobyla           COBYLA with the relative plateau check (lr unused)
+    """
     from quantum_or_lib.algorithms.optimizers.gradient_descent import GradientDescent
     from quantum_or_lib.algorithms.optimizers.gradients.parameter_shift import ParameterShift
     from quantum_or_lib.algorithms.optimizers.scipy_optimizer import ScipyOptimizer
 
     if name == "parameter_shift":
-        return GradientDescent(ParameterShift(), lr=p["lr"])
+        return GradientDescent(ParameterShift(), lr=lr)
     if name == "cobyla":
         return ScipyOptimizer(method="COBYLA", relative_tol=True)
-    raise SpecError(f"Unknown optimizer {name!r}. Available: ['parameter_shift', 'cobyla']")
+    raise SpecError(f"Unknown optimizer {name!r}. Available: {list(VQE_OPTIMIZERS)}")
 
 
 @register_builder(
@@ -390,7 +398,7 @@ def build_vqe(p) -> dict:
             cls=SampledVQE,
             problem_wrapper=_wrap_with(encoding),
             tags={"optimizer": name, "encoding": enc_name},
-            init_kwargs={"optimizer": _vqe_optimizer(name, p)},
+            init_kwargs={"optimizer": vqe_optimizer(name, p["lr"])},
             run_kwargs={k: v for k, v in run_kwargs.items() if v is not None},
         )
         for name in _as_list(p["optimizers"])
@@ -399,13 +407,45 @@ def build_vqe(p) -> dict:
     return dict(algorithms=algorithms, **_instances(p, LehmerEncoding()))
 
 
-# Init kwargs of each inner algorithm of Iterative, from the params.
-def _inner_init_kwargs(inner: str, p) -> dict:
-    if inner == "cvar_vqe":
-        return {"alpha": p["cvar_alpha"]}
-    if inner == "pbil":
-        return {k: p[f"pbil_{k}"] for k in ("lr", "neg_lr", "mut_p", "mut_shift")}
-    return {}
+# Configurations of each inner algorithm of Iterative, from the params:
+# [(extra tags, init kwargs)], one per variant (vqe: one per optimizer;
+# fvqe / vqe: plus the fixed-theta control when theta has "fixed").
+def _inner_variants(inner: str, p) -> list[tuple[dict, dict]]:
+    thetas = _as_list(p["theta"])
+    unknown = set(thetas) - {"learned", "fixed"}
+    if unknown:
+        raise SpecError(f"theta must be among ['learned', 'fixed'], got {sorted(unknown)}.")
+    if "fixed" in thetas and inner not in ("fvqe", "vqe"):
+        raise SpecError(f"theta: fixed needs a parameter-shift inner (fvqe or vqe), got {inner!r}.")
+    variants = []
+    if "learned" in thetas:
+        if inner == "vqe":
+            variants += [
+                ({"optimizer": name}, {"optimizer": vqe_optimizer(name, p["vqe_lr"])})
+                for name in _as_list(p["vqe_optimizers"])
+            ]
+        elif inner == "cvar_vqe":
+            variants.append(({}, {"alpha": p["cvar_alpha"]}))
+        elif inner == "pbil":
+            variants.append(({}, {k: p[f"pbil_{k}"] for k in ("lr", "neg_lr", "mut_p", "mut_shift")}))
+        else:
+            variants.append(({}, {}))
+    if "fixed" in thetas:
+        variants.append(({"theta": "fixed_theta"}, {"optimizer": fixed_theta_optimizer(inner)}))
+    return variants
+
+
+def fixed_theta_optimizer(inner: str):
+    """
+    Control of a parameter-shift inner: theta stays at its initial value,
+    every iteration still samples theta and the parameter-shift points (the
+    gradient of FVQE's filtered value, or of VQE's energy, is estimated and
+    discarded), so samples and cost evaluations match the learned run.
+    """
+    from quantum_or_lib.algorithms.optimizers.fixed_parameters import FixedParameters
+    from quantum_or_lib.algorithms.optimizers.gradients.parameter_shift import ParameterShift
+
+    return FixedParameters(ParameterShift(), key="filtered_F" if inner == "fvqe" else "cost")
 
 
 # Loop-handling variants of Iterative (tag "loop"; "plain" adds no tag).
@@ -440,23 +480,32 @@ _PBIL_DEFAULTS = dict(pbil_lr=0.1, pbil_neg_lr=0.075, pbil_mut_p=0.02, pbil_mut_
         "round_patience": None,
         "max_total_iters": None,
         "cvar_alpha": 0.1,
+        "vqe_optimizers": ["parameter_shift"],
+        "vqe_lr": 0.1,
+        "theta": ["learned"],
     },
 )
 def build_iterative(p) -> dict:
     """
     Iterative framework (see algorithms/iterative.py): one config per
-    inner x recenter x encoding x loop variant. Labels
-    "Iterative-<inner>-<recenter>-<encoding>[-<loop>]", e.g.
-    Iterative-fvqe-two_opt_best-miller (IFVQE), Iterative-cvar_vqe-two_opt_best-miller
-    (IVQE), Iterative-fvqe-two_opt_random-miller (random recentering).
+    inner (x optimizer for vqe) x recenter x encoding x loop variant. Labels
+    "Iterative-<inner>[-<optimizer>]-<recenter>-<encoding>[-<loop>]", e.g.
+    Iterative-fvqe-two_opt_best-miller (IFVQE),
+    Iterative-vqe-parameter_shift-two_opt_best-miller (IVQE: plain sampled
+    VQE inner), Iterative-cvar_vqe-two_opt_best-miller (CVaR-VQE inner),
+    Iterative-fvqe-random_permutation-miller (recentering on a random tour),
+    Iterative-fvqe-fixed_theta-two_opt_best-miller (theta never learned).
 
-    params: size/seed/instances or file, runs, encodings, inners (fvqe,
+    params: size/seed/instances or file, runs, encodings, inners (fvqe, vqe,
             cvar_vqe, pbil), recenters (two_opt_best, two_opt_sample,
-            two_opt_random), loop_variants (plain, tabu, cycle1, cycle2),
+            two_opt_random, random_permutation), loop_variants (plain, tabu, cycle1, cycle2),
             rounds (K_max + 1), iters (max inner iterations per round;
             inner_iters {inner: iters} overrides it per inner), shots,
             p_layers, tau, tol, patience, min_iterations, plateau,
-            round_patience, max_total_iters, cvar_alpha, pbil_lr,
+            round_patience, max_total_iters, vqe_optimizers (parameter_shift,
+            cobyla), vqe_lr (of parameter_shift), theta (learned, fixed: the
+            fvqe / vqe control whose theta stays at its initial value, same
+            samples per iteration), cvar_alpha, pbil_lr,
             pbil_neg_lr, pbil_mut_p, pbil_mut_shift
     """
     from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import (
@@ -482,7 +531,9 @@ def build_iterative(p) -> dict:
                     raise SpecError(
                         f"Unknown loop variant {variant!r}. Available: {list(_LOOP_VARIANTS)}"
                     )
-                for enc_name, encoding in encodings.items():
+                for (inner_tags, inner_init), (enc_name, encoding) in product(
+                    _inner_variants(inner, p), encodings.items()
+                ):
                     run_kwargs = {
                         "n_rounds": p["rounds"],
                         "p": p["p_layers"],
@@ -497,7 +548,7 @@ def build_iterative(p) -> dict:
                         "max_total_iters": p.get("max_total_iters"),
                         **_LOOP_VARIANTS[variant],
                     }
-                    tags = {"inner": inner, "recenter": recenter, "encoding": enc_name}
+                    tags = {"inner": inner, **inner_tags, "recenter": recenter, "encoding": enc_name}
                     if variant != "plain":
                         tags["loop"] = variant
                     algorithms.append(
@@ -508,7 +559,7 @@ def build_iterative(p) -> dict:
                             init_kwargs={
                                 "inner": inner,
                                 "recenter": recenter,
-                                **_inner_init_kwargs(inner, p),
+                                **inner_init,
                             },
                             run_kwargs={k: v for k, v in run_kwargs.items() if v is not None},
                         )

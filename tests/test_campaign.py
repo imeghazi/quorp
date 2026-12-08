@@ -102,7 +102,8 @@ def _iterative(inner, recenter, seed=0, n=7, **run):
 @pytest.mark.parametrize(
     "inner,recenter",
     [("fvqe", "two_opt_best"), ("fvqe", "two_opt_random"), ("fvqe", "two_opt_sample"),
-     ("cvar_vqe", "two_opt_best"), ("pbil", "two_opt_best")],
+     ("fvqe", "random_permutation"), ("vqe", "two_opt_best"), ("cvar_vqe", "two_opt_best"),
+     ("pbil", "two_opt_best")],
 )
 def test_iterative_counters(inner, recenter):
     problem, alg, r = _iterative(inner, recenter)
@@ -113,8 +114,23 @@ def test_iterative_counters(inner, recenter):
     assert x["round_cost_evals"] == sorted(x["round_cost_evals"])
     assert len(x["round_base_tours"]) == x["n_2opt_moves"]
     assert problem.cost(alg.decode(r.final_best_bitstring)) == pytest.approx(r.final_best_cost)
-    if recenter == "two_opt_random":
+    if recenter in ("two_opt_random", "random_permutation"):
         assert x["stop_reason"] == "max_rounds" and x["n_2opt_pairs_tested"] == 0
+
+
+def test_random_permutation_recenters_on_a_uniformly_random_tour():
+    """The move is np.random.permutation(n): the next round's base tour is a
+    uniformly random tour, whatever the round found."""
+    from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import RECENTER
+
+    problem, alg, r = _iterative("fvqe", "random_permutation", n_rounds=3)
+    assert r.extra["n_2opt_moves"] == 2 and r.extra["stop_reason"] == "max_rounds"
+    tour = list(range(problem.n_cities))
+    np.random.seed(11)
+    moves, n_evals = RECENTER["random_permutation"](alg, tour, None, False)
+    np.random.seed(11)
+    assert n_evals == 0 and len(moves) == 1
+    np.testing.assert_array_equal(moves[0], np.random.permutation(problem.n_cities))
 
 
 def test_iterative_is_seeded():
@@ -244,6 +260,25 @@ def test_builders_labels_and_ifvqe_config_id():
     assert [a.name for a in classical] == ["TwoOptDescent", "GRASP-a0.1", "GRASP-a0.3", "PBIL-miller"]
     with pytest.raises(SpecError):
         build("tsp_iterative", dict(size=8, inners=["nope"]))
+    ivqe = build("tsp_iterative", dict(size=8, inners=["vqe"], vqe_optimizers=["parameter_shift", "cobyla"],
+                                       vqe_lr=0.2, encodings=["miller"]))["algorithms"]
+    assert [a.name for a in ivqe] == [
+        "Iterative-vqe-parameter_shift-two_opt_best-miller", "Iterative-vqe-cobyla-two_opt_best-miller",
+    ]
+    assert "lr=0.2" in ivqe[0].init_kwargs["optimizer"].config_repr()
+    assert "tau" not in ivqe[0].run_kwargs
+    fixed = build("tsp_iterative", dict(size=8, inners=["fvqe", "vqe"], theta=["learned", "fixed"],
+                                        encodings=["miller"]))["algorithms"]
+    assert [a.name for a in fixed] == [
+        "Iterative-fvqe-two_opt_best-miller", "Iterative-fvqe-fixed_theta-two_opt_best-miller",
+        "Iterative-vqe-parameter_shift-two_opt_best-miller", "Iterative-vqe-fixed_theta-two_opt_best-miller",
+    ]
+    reprs = [a.init_kwargs.get("optimizer") and a.init_kwargs["optimizer"].config_repr() for a in fixed]
+    assert "FixedParameters" in reprs[1] and "key=filtered_F" in reprs[1] and "key=cost" in reprs[3]
+    # the learned IFVQE config is unchanged by the theta axis
+    assert fixed[0].config_id == build("tsp_iterative", dict(size=8, encodings=["miller"]))["algorithms"][0].config_id
+    with pytest.raises(SpecError):
+        build("tsp_iterative", dict(size=8, inners=["cvar_vqe"], theta=["fixed"]))
 
 
 def test_vqe_builder_is_a_single_plain_sampled_vqe_run():
@@ -315,3 +350,14 @@ def test_merge_skips_unfinished_experiments_and_merges_the_others(tmp_path, caps
     assert sorted(pl.read_parquet(tmp_path / "a_done" / "influence-merged.parquet")["x"]) == [1, 2, 3]
     assert not (tmp_path / "b_running" / "influence-merged.parquet").exists()
     assert "b_running (influence: 1/3 missing (files [2]" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("optimizer", ["parameter_shift", "cobyla"])
+def test_qor_solve_tsp_vqe(optimizer, capsys):
+    from quantum_or_problems.solvers import main
+
+    main("tsp-vqe", ["--size", "6", "--encoding", "miller", "--optimizer", optimizer,
+                     "--iters", "3", "--shots", "20", "--output", "silent"])
+    out = capsys.readouterr().out
+    assert f"=== SampledVQE-{optimizer}-miller on random_n6_seed0" in out
+    assert "Gap" in out

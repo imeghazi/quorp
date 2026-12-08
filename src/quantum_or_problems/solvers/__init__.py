@@ -5,6 +5,7 @@ One algorithm on one instance, compared with the exact optimum: the code
 behind `qor solve <solver>`.
 
     qor solve tsp-fvqe  --size 6 --encoding miller
+    qor solve tsp-vqe   --size 6 --encoding miller --optimizer cobyla
     qor solve tsp-ifvqe --size 8 --rounds 5
     qor solve tsp-qaoa  --size 4 --p 2
     qor solve vc        --path 4 --runner numpy
@@ -20,6 +21,7 @@ import importlib
 # solver name -> module (under quantum_or_problems.solvers)
 SOLVERS = {
     "tsp-fvqe": "tsp_fvqe",
+    "tsp-vqe": "tsp_vqe",
     "tsp-ifvqe": "tsp_ifvqe",
     "tsp-qaoa": "tsp_qaoa",
     "vc": "vc",

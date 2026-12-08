@@ -21,12 +21,15 @@ recentering operation that changes how bitstrings are decoded.
             (IterativeFVQE's "best_sol"); "two_opt_sample": best average
             2-opt gain over the round's final sample ("sample");
             "two_opt_random": a uniformly random 2-opt move, improving or
-            not (drawn from np.random, seeded per run).
+            not; "random_permutation": a uniformly random permutation of the
+            positions, i.e. the next round restarts around a uniformly random
+            tour (both drawn from np.random, seeded per run).
 
 Add an inner algorithm: a class (problem, runner, optimizer=None, **kw) with
 run(**kw) -> OptimizationResult, in INNER. Add a recentering: a function
-(it, tour, result) -> list of candidate (i, j) 2-opt pairs in order of
-preference (empty: no move), in RECENTER, plus its cost-evaluation count.
+(it, tour, result, ranked) -> (candidate moves, cost evaluations), the moves
+being positional permutations in order of preference (empty: no move; one
+is enough unless ranked, i.e. tabu), in RECENTER.
 
 Loop detection (§ IFVQE loops between equivalent tours): every move is
 designed for one tour, the round's best tour after the move (the "base
@@ -41,7 +44,7 @@ import hashlib
 import time
 
 import numpy as np
-from quantum_or_lib.algorithms import CVaRVQE, FVQE
+from quantum_or_lib.algorithms import CVaRVQE, FVQE, SampledVQE
 from quantum_or_lib.algorithms._result import OptimizationResult
 from quantum_or_lib.core.output import OutputLevel
 
@@ -54,7 +57,7 @@ from quantum_or_problems.problems.travelling_salesman.algorithms.local_search.tw
     reversal_move,
 )
 
-INNER = {"fvqe": FVQE, "cvar_vqe": CVaRVQE, "pbil": PBIL}
+INNER = {"fvqe": FVQE, "vqe": SampledVQE, "cvar_vqe": CVaRVQE, "pbil": PBIL}
 
 
 def _pair_of(move: np.ndarray) -> tuple[int, int]:
@@ -76,11 +79,16 @@ def _ranked_pairs(tours: list[list], d: np.ndarray) -> list[tuple[int, int]]:
     return [k for k in ranked if gains[k] > 0]
 
 
+def _moves(n: int, pairs) -> list[np.ndarray]:
+    """The reversal moves of 2-opt pairs (i, j)."""
+    return [reversal_move(n, i, j) for i, j in pairs]
+
+
 def _recenter_two_opt_best(it, tour, result, ranked: bool):
     if not ranked:
         move = best_improving_2opt_move(tour, it.problem.distance_matrix)
-        return ([] if move is None else [_pair_of(move)]), it.pairs_per_tour
-    return _ranked_pairs([tour], it.problem.distance_matrix), it.pairs_per_tour
+        return ([] if move is None else [move]), it.pairs_per_tour
+    return _moves(len(tour), _ranked_pairs([tour], it.problem.distance_matrix)), it.pairs_per_tour
 
 
 def _recenter_two_opt_sample(it, tour, result, ranked: bool):
@@ -88,19 +96,24 @@ def _recenter_two_opt_sample(it, tour, result, ranked: bool):
     n_pairs = it.pairs_per_tour * len(sample)
     if not ranked:
         move = best_improving_2opt_move_by_avg_gain(sample, it.problem.distance_matrix)
-        return ([] if move is None else [_pair_of(move)]), n_pairs
-    return _ranked_pairs(sample, it.problem.distance_matrix), n_pairs
+        return ([] if move is None else [move]), n_pairs
+    return _moves(len(tour), _ranked_pairs(sample, it.problem.distance_matrix)), n_pairs
 
 
 def _recenter_two_opt_random(it, tour, result, ranked: bool):
     n = it.problem.n_cities
-    first = _pair_of(random_2opt_move(n, np.random))
+    first = random_2opt_move(n, np.random)
     if not ranked:
         return [first], 0
     rest = [(i, j) for i in range(n - 1) for j in range(i + 2, n) if not (i == 0 and j == n - 1)]
-    rest.remove(first)
+    rest.remove(_pair_of(first))
     order = np.random.permutation(len(rest))
-    return [first] + [rest[k] for k in order], 0
+    return [first] + _moves(n, [rest[k] for k in order]), 0
+
+
+def _recenter_random_permutation(it, tour, result, ranked: bool):
+    # A revisit has probability ~1/n!: one candidate, even with tabu.
+    return [np.random.permutation(it.problem.n_cities)], 0
 
 
 # name -> (it, tour, result, ranked) -> (candidate pairs, cost evaluations).
@@ -109,6 +122,7 @@ RECENTER = {
     "two_opt_best": _recenter_two_opt_best,
     "two_opt_sample": _recenter_two_opt_sample,
     "two_opt_random": _recenter_two_opt_random,
+    "random_permutation": _recenter_random_permutation,
 }
 # IterativeFVQE's round_improvement_base names.
 RECENTER_ALIASES = {"best_sol": "two_opt_best", "sample": "two_opt_sample", "random": "two_opt_random"}
@@ -304,13 +318,13 @@ class Iterative:
             if not candidates:
                 stop_reason = "no_2opt"
                 break
-            pair, base = None, None
-            for i, j in candidates:
-                h = canonical_tour_hash(np.asarray(tour)[reversal_move(len(tour), i, j)])
+            chosen, base = None, None
+            for move in candidates:
+                h = canonical_tour_hash(np.asarray(tour)[move])
                 if not tabu or h not in seen:
-                    pair, base = (i, j), h
+                    chosen, base = move, h
                     break
-            if pair is None:
+            if chosen is None:
                 stop_reason = "tabu_exhausted"
                 break
 
@@ -322,7 +336,7 @@ class Iterative:
                     first_cycle_round = round_idx
             else:
                 seen[base] = 0
-            self._set_moves(self._moves + [reversal_move(len(tour), *pair)])
+            self._set_moves(self._moves + [chosen])
             n_2opt_moves += 1
             if cycle_limit is not None and seen[base] >= cycle_limit:
                 stop_reason = "cycle"

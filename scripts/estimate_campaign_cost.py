@@ -6,6 +6,8 @@ pilots measure the time per unit of work of every algorithm, and every
 campaign spec is expanded to bound each of its tasks:
 
     Iterative (IFVQE, IVQE...)  rounds x max_eval x s/iter(inner, encoding, m)
+                                (vqe inner: fvqe's s/iter with parameter
+                                shift, cvar_vqe's with cobyla)
                                 x drift + overhead
                                 s/iter: pilot_iter(.._tsplib).yaml, rounds 1+
                                 of extra.round_times (round 0 includes numba
@@ -159,7 +161,10 @@ def task_bound(config, size, fits) -> float | None:
     """Upper bound (s) of one run of `config` at `size` cities; None if unknown."""
     cls, init, run, tags = config.cls.__name__, config.init_kwargs, config.run_kwargs, config.tags
     if cls in ("Iterative", "IterativeFVQE"):
-        f = fits.get(("inner_iter", (init.get("inner", "fvqe"), tags.get("encoding"))))
+        inner = init.get("inner", "fvqe")
+        if inner == "vqe":  # parameter shift samples as FVQE, COBYLA as CVaR-VQE (1 point)
+            inner = "cvar_vqe" if tags.get("optimizer") == "cobyla" else "fvqe"
+        f = fits.get(("inner_iter", (inner, tags.get("encoding"))))
         if f is None:
             return None
         return run["n_rounds"] * run["max_eval"] * f(size) * fits["drift"] + fits["overhead"]

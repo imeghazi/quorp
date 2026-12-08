@@ -37,7 +37,7 @@ quantum-or-problems/
 ## Implemented Problems
 
 - **TSP**: encodings `OneHot`, `OneHotFixed` (city 0 fixed, (n-1)² qubits), `Lehmer`, `Miller`, `GrayTrotter`, `Group`, `TruncatedGroup`, `RandomTSP`; algorithms FVQE, CVaR-VQE, the Iterative framework (below; IterativeFVQE = FVQE + 2-opt rounds), QAOA (one-hot with X mixer, or constraint-preserving QAOA-XY), and the classical baselines TwoOptDescent, GRASP and PBIL. Random instances are generated from fixed seeds, so every algorithm/encoding is compared on the same instances.
-- **Iterative framework** (`algorithms/iterative.py`): rounds of an *inner* algorithm (`fvqe`, `cvar_vqe`, `pbil`) alternated with a *recentering* move (`two_opt_best`, `two_opt_sample`, `two_opt_random`) composed into the decoding. IterativeFVQE is `Iterative(inner="fvqe")` (same labels and config_ids as before). Loop detection: every run records the hash of the tour each move was made for (`extra.round_base_tours`, `n_revisits`, `first_cycle_round`); opt-in `tabu: true` never recenters on a tour already used, `cycle_limit: C` stops once one is revisited C times.
+- **Iterative framework** (`algorithms/iterative.py`): rounds of an *inner* algorithm (`fvqe`, `vqe`, `cvar_vqe`, `pbil`) alternated with a *recentering* move (`two_opt_best`, `two_opt_sample`, `two_opt_random`, `random_permutation`: restart around a uniformly random tour) composed into the decoding. IterativeFVQE is `Iterative(inner="fvqe")` (same labels and config_ids as before). Loop detection: every run records the hash of the tour each move was made for (`extra.round_base_tours`, `n_revisits`, `first_cycle_round`); opt-in `tabu: true` never recenters on a tour already used, `cycle_limit: C` stops once one is revisited C times.
 - **Vertex Cover** (Quantum Minimum Finding): `qor solve vc`. **Cheeger cut**: `scripts/bench_cheeger.py`.
 
 ## Trying an algorithm on one instance
@@ -46,6 +46,7 @@ quantum-or-problems/
 
 ```bash
 qor solve tsp-fvqe  --size 6 --seed 3 --encoding miller --iters 200 --draw img/fvqe.png
+qor solve tsp-vqe   --size 6 --encoding miller --optimizer cobyla       # plain sampled VQE (or parameter_shift --lr 0.1)
 qor solve tsp-ifvqe --size 8 --encoding lehmer --rounds 5 --runner aer_mps
 qor solve tsp-qaoa  --size 4 --p 2
 qor solve tsp-fvqe  --file instances/laposte_pic.tsp --encoding truncated_group

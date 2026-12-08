@@ -1,5 +1,7 @@
 # Block 1 (share of the 2-opt), random instances: IFVQE (improving 2-opt
-# recentering) and IFVQE with random recentering, paired by seed. The
+# recentering) and IFVQE recentered on a uniformly random permutation
+# (random_permutation: each round restarts around a random tour), paired
+# by seed. The
 # classical 2-opt with as many moves runs in classical_random.yaml (same
 # instances and seeds); compare with analysis.stats.cut_at_budget(by="moves",
 # ref="Iterative-fvqe-two_opt_best-miller").
@@ -19,7 +21,7 @@ params:
   tol: 0.01
   patience: 50
   inners: [fvqe]
-  recenters: [two_opt_best, two_opt_random]
+  recenters: [two_opt_best, random_permutation]
   encodings: [miller]
 output: { dir: results, format: parquet, level: compact }
 slurm:
