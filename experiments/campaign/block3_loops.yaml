@@ -21,9 +21,10 @@ params:
   loop_variants: [tabu, cycle1, cycle2]
 output: { dir: results, format: parquet, level: compact }
 slurm:
-  # Walltime by size {max size: time}: TO SET FROM THE PILOT (upper bound
-  # K_max x T_max x s/iter x 1.2). Placeholder from results/20261206-031033.
-  time: {12: "4:00:00", 20: "12:00:00", 26: "24:00:00", 30: "36:00:00"}
+  # Walltime by size {max size: time}: 2.5 x the bound K_max x T_max x s/iter
+  # (pilots 20261208-0945*, scripts/estimate_campaign_cost.py --margin 2.5;
+  # 2.5 covers the node load seen in pilot_drift, up to 2.1x on average).
+  time: {4: "1:00:00", 14: "1:00:00", 20: "2:00:00", 26: "3:00:00", 28: "4:00:00", 30: "6:00:00"}
   cpus: 1
   mem: 4G
   shards: items             # one task per (instance, algorithm, seed)

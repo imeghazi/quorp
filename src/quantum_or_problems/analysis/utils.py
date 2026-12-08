@@ -213,7 +213,7 @@ def _read_kind(exp_dir: str, kind: str, schema=None, dedup_by=None) -> pl.DataFr
     One artifact kind ("runs", "influence"...) of one experiment: the merged
     file, else every shard present, read in memory (nothing is written).
     """
-    from quantum_or_lib.io import find_shard_groups
+    from quantum_or_lib.io import build_path, find_shard_groups
     from quantum_or_lib.io.frames import read_frame
 
     try:
@@ -225,9 +225,8 @@ def _read_kind(exp_dir: str, kind: str, schema=None, dedup_by=None) -> pl.DataFr
         if k != kind:
             continue
         for i in range(n):
-            path = os.path.join(exp_dir, f"{k}-{i + 1}_of_{n}.{ext}")
-            if not os.path.exists(path):
-                path = os.path.join(exp_dir, f"{k}-{i}_of_{n}.{ext}")
+            # The writer's own naming (zero-padded from 10 shards: runs-01_of_12).
+            path = build_path(exp_dir, "", "", ext, kind=k, shard_id=i, n_shards=n, include_id=False)
             if os.path.exists(path):
                 frames.append(read_frame(path, schema=schema))
     if not frames:

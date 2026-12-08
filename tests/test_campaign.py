@@ -265,3 +265,18 @@ def test_slurm_items_time_table_and_concurrency():
     assert sorted(sum(parts, [])) == items and all(len(p) == 1 for p in parts)
     with pytest.raises(ValueError):
         sharding.by_item(items, 0, 11)
+
+
+@pytest.mark.parametrize("n", [3, 12])
+def test_unmerged_shards_are_all_read(tmp_path, n):
+    """From 10 shards the writer zero-pads (runs-01_of_12): every shard is read."""
+    import polars as pl
+    from quantum_or_lib.io import build_path
+
+    from quantum_or_problems.analysis.utils import _read_kind
+
+    for i in range(n):
+        path = build_path(str(tmp_path), "", "", "parquet", kind="runs", shard_id=i, n_shards=n, include_id=False)
+        pl.DataFrame({"algorithm": ["A"], "instance_id": ["x"], "run_index": [i]}).write_parquet(path)
+    runs = _read_kind(str(tmp_path), "runs", dedup_by=("algorithm", "instance_id", "run_index"))
+    assert sorted(runs["run_index"].to_list()) == list(range(n))

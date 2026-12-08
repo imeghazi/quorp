@@ -21,4 +21,4 @@ params:
   recenters: [two_opt_best]
   encodings: [miller]
 output: { dir: results, format: parquet, level: compact }
-slurm: { time: "4:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 200 }
+slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 200 }

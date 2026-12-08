@@ -1,5 +1,9 @@
+# LAUNCH AFTER the IFVQE specs: max_cost_evals (GRASP) and pbil_iters x pbil_shots
+# (PBIL) must cover the largest n_cost_evals_total IFVQE used at each size (cut at
+# budget). The current values do not: IFVQE used up to 1.7e9 evaluations at
+# m = 29 (results/20261206-031033), PBIL's budget is 2e7.
 # TSPLIB final, classical side: GRASP and PBIL (and the 2-opt descent) on
-# the 9 instances, same seeds as the IFVQE runs.
+# the same 10 instances as tsplib_final_ifvqe.yaml, same seeds.
 name: tsplib_final_classical
 builder: tsp_classical
 runner: numpy
@@ -13,12 +17,13 @@ params:
     - instances/tsplib/gr24.tsp
     - instances/tsplib/fri26.tsp
     - instances/tsplib/bayg29.tsp
+    - instances/tsplib/bays29.tsp
     - instances/tsplib/dantzig42.tsp
   opt_file: auto
   runs: 5
   run_seed: 0
   classical: [two_opt, grasp, pbil]
-  grasp_alpha: 0.2
+  grasp_alpha: 1            # RCL = every remaining city: each restart from a uniformly random tour
   max_cost_evals: 2000000000
   pbil_encodings: [miller]
   pbil_iters: 100000
