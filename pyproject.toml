@@ -11,7 +11,7 @@ allow-direct-references = true
 # caps lifted, pyproject packaging); PyPI only has upstream 0.7.1. uv.lock
 # pins the exact commit; `uv lock --upgrade-package tsplib95` follows master.
 [tool.uv.sources]
-quantum-or-lib = { path = "../quantum-or-lib", editable = true }
+#quantum-or-lib = { path = "../quantum-or-lib", editable = true }
 tsplib95 = { git = "https://github.com/imeghazi/tsplib95", branch = "master" }
 
 [project]
@@ -20,8 +20,8 @@ version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    #"quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git@dev",
-    "quantum-or-lib",
+    "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git@dev",
+    #"quantum-or-lib",
     "numpy",
     "polars",
     "pyyaml",
