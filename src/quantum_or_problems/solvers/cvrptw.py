@@ -5,13 +5,16 @@ Capacitated Vehicle Routing with Time Windows by Quantum Minimum Finding
 (Durr-Hoyer Grover search), compared with the optimum (--optimum exact).
 
 The default instance is the historical 3-customer one (capacity 4, demands
-2, 1, 2, windows [0,2], [1,3], [2,3]): 8 decision qubits, 80 qubits in all,
-so it runs on Aer's matrix-product-state simulator (the state never holds
-more than 2^8 basis states). --size N --seed S builds a random instance.
+2, 1, 2, windows [0,2], [1,3], [2,3]): 8 decision qubits, 83 qubits in all.
+The numpy runner simulates it on its sparse statevector (auto-detected: the
+state never holds more than 2^9 basis states), a whole run in about a
+second; 4 customers (11 decision qubits, ~120 qubits) in a few seconds.
+Aer MPS works too but takes far longer (long-range gates, bond dimension
+up to 2^8). --size N --seed S builds a random instance.
 
-    qor solve cvrptw                               # default instance, aer_mps
+    qor solve cvrptw --optimum exact                # default instance, numpy (sparse)
     qor solve cvrptw --optimum exact --draw img/cvrptw.png
-    qor solve cvrptw --size 3 --seed 1 --shots 200
+    qor solve cvrptw --size 4 --seed 1 --shots 200
 """
 
 import numpy as np
@@ -50,7 +53,7 @@ def add_args(parser):
     parser.add_argument("--shots", type=int, default=100, help="Shots per circuit.")
     parser.add_argument("--seed-qmf", type=int, default=None,
                         help="Seed of the Grover iteration draws (default: random).")
-    add_run_args(parser, runner="aer_mps")
+    add_run_args(parser, runner="numpy")
 
 
 def run(args):

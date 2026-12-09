@@ -104,3 +104,28 @@ def test_invalid_instances_are_rejected():
         CVRPTWProblem([[0, 1], [1, 0]], demands=[1], time_windows=[(3, 1)], capacity=2)
     with pytest.raises(ValueError):
         CVRPTWProblem([[0, 1.5], [1, 0]], demands=[1], time_windows=[(0, 1)], capacity=2)
+
+
+def test_qmf_finds_the_optimum_on_the_sparse_numpy_runner():
+    """Whole Durr-Hoyer run, 83 qubits: the numpy runner picks its sparse path."""
+    import contextlib
+    import io
+    import random
+
+    from quantum_or_lib.algorithms import QMF
+    from quantum_or_lib.core.output import OutputLevel
+    from quantum_or_lib.runners.numpy_runner import NumpyFastRunner
+
+    p = default_instance()
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        runner = NumpyFastRunner()
+        found = 0
+        for seed in range(5):
+            random.seed(seed)
+            np.random.seed(seed)
+            result = QMF(p, runner, p.is_feasible).run(
+                initial_threshold=p.max_cost + 1, num_shots=100, output_level=OutputLevel.SILENT
+            )
+            assert p.is_feasible(result.final_best_bitstring, None)
+            found += result.final_best_cost == 8
+    assert found >= 4  # Durr-Hoyer finds the minimum with high probability
