@@ -5,6 +5,15 @@ Miller et al. Encoding for TSP.
 Uses a bounded-dilation mapping from an hypercube to a permutation graph
 to guarantee that a 1-bit flip results in a strictly bounded number of
 transpositions in the TSP path, smoothing the optimization landscape.
+
+Known defects, kept unchanged so that existing results stay reproducible
+(use "miller96" for the corrected construction, "miller94" for the 1994
+paper's one-to-one, one-transposition-per-bit-flip map):
+    - far from one-to-one: e.g. 32 bitstrings give 8 tours at 5 cities,
+      2^15 give 768 at 9 (intervals [M_t, M_{t+1}) instead of the shift
+      rule's (M_t, M_{t+1}]; repeated values filled with the smallest
+      unused city instead of fresh letters);
+    - the plan uses steps outside the paper's hypotheses (k > 2^p).
 """
 
 import math

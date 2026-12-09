@@ -25,7 +25,7 @@ from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
 needs_numba = pytest.mark.skipif(not _numba.AVAILABLE, reason="numba not installed (extra 'fast')")
 
-ENCODINGS = ["miller", "lehmer", "gray_trotter", "random", "group", "truncated_group"]
+ENCODINGS = ["miller", "miller94", "miller96", "lehmer", "gray_trotter", "random", "group", "truncated_group"]
 
 
 def _strings(bits):
