@@ -1,0 +1,19 @@
+name: block3_fvqe
+builder: tsp_fvqe
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 30
+  runs: 1
+  run_seed: 0
+  optimum: null
+  iters: 1000
+  optimizers: [parameter_shift]
+  lr: 0.1
+  shots: 200
+  tol: 0.01
+  patience: 50
+  encodings: [miller]
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

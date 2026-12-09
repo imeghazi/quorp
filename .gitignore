@@ -5,14 +5,19 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 
-/experiments/*
-!/experiments/.gitkeep
-/instances/*
-!/instances/.gitkeep
+/results/*
+!/results/.gitkeep
+
+/logs/*
+!/logs/.gitkeep
+
+.env
+
+
+notes.md
 
 img/*
 !/img/.gitkeep
 .python-version
-
-data/in
-data/out
+.pytest_cache
+data/*

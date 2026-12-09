@@ -1,0 +1,26 @@
+name: tsplib_final_classical
+builder: tsp_classical
+runner: numpy
+params:
+  file:
+    - instances/tsplib/burma14.tsp
+    - instances/tsplib/ulysses16.tsp
+    - instances/tsplib/gr17.tsp
+    - instances/tsplib/gr21.tsp
+    - instances/tsplib/ulysses22.tsp
+    - instances/tsplib/gr24.tsp
+    - instances/tsplib/fri26.tsp
+    - instances/tsplib/bayg29.tsp
+    - instances/tsplib/bays29.tsp
+    - instances/tsplib/dantzig42.tsp
+  opt_file: auto
+  runs: 5
+  run_seed: 0
+  classical: [two_opt, grasp, pbil]
+  grasp_alpha: 1
+  max_cost_evals: 2000000000
+  pbil_encodings: [miller]
+  pbil_iters: 100000
+  pbil_shots: 200
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "8:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

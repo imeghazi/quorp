@@ -1,21 +1,26 @@
-"""Locality metrics for TSP encodings: do bitstrings close in Hamming
-distance decode to tours close in cost?"""
+"""
+scripts/locality.py
+
+Locality metrics for TSP encodings: do bitstrings close in Hamming
+distance decode to tours close in cost?
+
+Works directly on distance matrices (not TSPProblem instances) since
+locality_report evaluates cost() tens of thousands of times per instance —
+avoiding TSPProblem instantiation overhead per sample.
+"""
 
 from __future__ import annotations
 
-import re
-
 import numpy as np
 import polars as pl
-from scipy.stats import spearmanr
+
+from quantum_or_problems.analysis.utils import n_cities_from_instance_id
+from quantum_or_problems._optional import require
 
 
-def n_cities_from_instance_id(instance_id: str) -> int:
-    """'random_n16_seed0' -> 16"""
-    match = re.search(r"_n(\d+)_", instance_id)
-    if match is None:
-        raise ValueError(f"Cannot extract n_cities from instance_id={instance_id!r}")
-    return int(match.group(1))
+def _stats():
+    """scipy.stats, loaded on first use (extra: analysis)."""
+    return require("scipy.stats", "analysis", feature="locality/convergence statistics")
 
 
 def tour_cost(tour: list[int], dist_matrix: np.ndarray) -> float:
@@ -53,7 +58,10 @@ def locality_report(
         return cost_cache[bs]
 
     def rand_bitstring() -> str:
-        return format(rng.integers(0, n_states), f"0{n_qubits}b")
+        if n_qubits < 63:  # one integer draw (same samples as before)
+            return format(rng.integers(0, n_states), f"0{n_qubits}b")
+        # 2**n_qubits overflows int64: draw the bits one by one
+        return "".join(map(str, rng.integers(0, 2, n_qubits)))
 
     def flip_bits(bs: str, indices) -> str:
         chars = list(bs)
@@ -79,7 +87,7 @@ def locality_report(
         bits = rng.choice(n_qubits, size=h, replace=False)
         hs_small.append(h)
         cs_small.append(abs(cost_of(bs) - cost_of(flip_bits(bs, bits))))
-    rho_small, pval_small = spearmanr(hs_small, cs_small)
+    rho_small, pval_small = _stats().spearmanr(hs_small, cs_small)
 
     return {
         "encoding": encoding.name,
@@ -107,7 +115,7 @@ def locality_report_multi_seed(
 
 def compute_locality_for_all_configs(
     encodings: list,
-    configs: pl.DataFrame,  # columns: encoding (str) -> name, instance_id
+    configs: pl.DataFrame,  # columns: encoding (str) -> name, instance_id[, problem_size]
     instance_loader,  # callable(instance_id: str) -> np.ndarray (dist matrix)
     seeds=range(10),
     sample_size: int = 2000,
@@ -125,7 +133,7 @@ def compute_locality_for_all_configs(
         if enc_name not in encoding_by_name:
             continue
         enc = encoding_by_name[enc_name]
-        n_cities = n_cities_from_instance_id(instance_id)
+        n_cities = row.get("problem_size") or n_cities_from_instance_id(instance_id)
         dist_matrix = instance_loader(instance_id)
         dfs.append(
             locality_report_multi_seed(

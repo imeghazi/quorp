@@ -2,127 +2,101 @@
 tsp_problem/encodings/truncated_group.py
 
 Truncated group-code encoding for TSP.
-Encodes only a coset representative of `_col` in Sym(n) — a subset of the
-n! permutations — using the "line" chunk widths from GroupEncoding. No
-transversal or disk cache is needed since sympy's coset_unrank computes
-the representative directly.
+Encodes only the elements of the column group G = make_col_group(n), a
+subgroup of Sym(n) of order 2^m m! (m = n // 2), using block widths derived
+from the group's neighbor structure. GroupEncoding uses the same group
+digits and adds the coset digits to reach every tour.
 """
+
+from __future__ import annotations
 
 import math
 
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
-from sympy.combinatorics import Permutation, PermutationGroup
 
+from ..kernels import truncated_group as kernel
 from ._base import TSPEncoding
+from ._permutation_groups import (  # noqa: F401  (make_col_* re-exported)
+    GroupUnranker,
+    combinatorics,
+    interleave_order,
+    make_col_generators,
+    make_col_group,
+)
+from ._ranking import RankingFormat, generate_ranking_format
 
 
-def _build_repr(n_bits: int, offset: int) -> dict[str, int]:
-    """
-    Build a Gray-code rank dict for `n_bits` bits, skipping `offset` entries.
-    Iterates directly without materializing the full code list.
-    """
-    result = {}
-    rank = 0
-    for i in range(offset, 2**n_bits):
-        gray = i ^ (i >> 1)
-        code = format(gray, f"0{n_bits}b")
-        result[code] = rank
-        rank += 1
-    return result
+def neib(group, ind):
+    """Ranks of group elements that differ from element `ind` on exactly
+    2 positions. Generates the n(n-1)/2 candidate transpositions of the
+    base permutation's array_form and keeps those that are group members.
+    O(n^2) candidates, no O(|G|) lookup map."""
+    if group is None:
+        return []
+
+    Permutation = combinatorics().Permutation
+    base = list(group.coset_unrank(ind).array_form)
+    n = len(base)
+    neighbors = set()
+    for a in range(n):
+        for b in range(a + 1, n):
+            cand = base.copy()
+            cand[a], cand[b] = cand[b], cand[a]
+            candidate = Permutation(cand)
+            if candidate in group:
+                neighbors.add(group.coset_rank(candidate))
+
+    return sorted(neighbors, reverse=True)
 
 
 class TruncatedGroupEncoding(TSPEncoding):
     """
     Truncated group-code encoding for the TSP on n cities.
 
-    Encodes a coset representative of `_col` (a PermutationGroup of Sym(n))
-    via a truncated Gray-code bitstring, decoded through sympy's
-    `coset_unrank`. Unlike GroupEncoding, no row transversal is computed or
-    cached — only a subset of the n! permutations is reachable, which is
-    intended: this encoding is meant to be combined with a classical
-    neighborhood search (e.g. 2-opt) between FVQE runs to cover the rest.
+    Encodes an element of `_col` (a PermutationGroup of Sym(n)) via a
+    truncated Gray-code bitstring, decoded through sympy's `coset_unrank`
+    (rank within the group). Block widths (_bit_format) and per-block
+    truncated-word counts (_offsets) are derived at init from the group's
+    neighbor chain with the minimal-waste block split — no hard-coded tables.
     """
 
     def __init__(self, n_cities):
         self.n_cities = n_cities
 
-        if n_cities == 8:
-            self._bit_format: list[int] = [1, 2, 2, 1, 3]
-            self._offsets = [0, 0, 1, 0, 0]
-            self._generators = [
-                Permutation([3, 2, 1, 0, 4, 5, 6, 7]),  # (1 4)(2 3)
-                Permutation([1, 0, 2, 3, 4, 5, 6, 7]),  # (1 2)
-                Permutation([0, 1, 2, 3, 7, 6, 5, 4]),  # (5 8)(6 7)
-                Permutation([0, 1, 2, 3, 5, 4, 6, 7]),  # (5 6)
-                Permutation([0, 1, 5, 4, 3, 2, 6, 7]),  # (3 6)(4 5)
-                Permutation([0, 1, 3, 2, 4, 5, 6, 7]),  # (3 4)
-            ]
-        elif n_cities == 16:
-            self._bit_format: list[int] = [1, 2, 2, 1, 3, 3, 1, 2, 2, 3, 1, 4]
-            self._offsets = [0, 0, 1, 0, 0, 3, 0, 1, 0, 1, 0, 0]
-            self._generators = [
-                Permutation(
-                    [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-                ),  # (0 1)
-                Permutation(
-                    [3, 2, 1, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-                ),  # (0 3)(1 2)
-                Permutation(
-                    [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 12, 13, 14, 15]
-                ),  # (4 7)(5 6)
-                Permutation(
-                    [0, 1, 5, 4, 3, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-                ),  # (2 5)(3 4)
-                Permutation(
-                    [0, 1, 2, 3, 4, 5, 9, 8, 7, 6, 10, 11, 12, 13, 14, 15]
-                ),  # (6 9)(7 8)
-                Permutation(
-                    [0, 1, 2, 3, 4, 5, 6, 7, 11, 10, 9, 8, 12, 13, 14, 15]
-                ),  # (8 11)(9 10)
-                Permutation(
-                    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 12, 11, 10, 14, 15]
-                ),  # (10 13)(11 12)
-                Permutation(
-                    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 14, 13, 12]
-                ),  # (12 15)(13 14)
-            ]
-        else:
-            raise TypeError(f"Encoding not defined for {n_cities} cities.")
+        self._col = make_col_group(n_cities)
+        self._unrank = GroupUnranker(self._col)
 
-        self._col = PermutationGroup(self._generators)
-        self._repr = [
-            _build_repr(n, off) for n, off in zip(self._bit_format, self._offsets)
-        ]
+        # Derive block widths and offsets from the group structure.
+        neighbors = neib(self._col, 0)
+        self._format = RankingFormat(
+            *generate_ranking_format(neighbors, self._col.order())
+        )
+        self._bit_format, self._offsets = self._format.fmt, self._format.offsets
 
-        n_line = math.prod(2**n - o for n, o in zip(self._bit_format, self._offsets))
-        weights: list[int] = []
-        prod = 1
-        for d in self._repr:
-            prod *= len(d)
-            weights.append(n_line // prod)
-        self._weights = weights
+        assert self._format.size == self._col.order(), (
+            "derived encoding does not cover the group exactly"
+        )
 
-    @property
-    def name(self) -> str:
-        return "truncated_group"
+    name = "truncated_group"
+
+    @classmethod
+    def create(cls, n_cities: int):
+        return cls(n_cities)
 
     def num_qubits(self, n_cities: int) -> int:
         return sum(self._bit_format)
 
     def decode(self, bitstring: str, n_cities: int) -> list[int]:
         """
-        Convert a bitstring to a city-visit permutation via coset_unrank.
+        Convert a bitstring to a city-visit permutation (an element of G).
         """
-        rank = 0
-        pos = 0
-        for i, width in enumerate(self._bit_format):
-            rank += (
-                self._repr[i].get(bitstring[pos : pos + width], 0) * self._weights[i]
-            )
-            pos += width
+        rank = self._format.rank(bitstring)
+        return self._unrank(rank)
 
-        return self._col.coset_unrank(rank).array_form
+    def _decode_batch(self, bits, n_cities: int):
+        """decode_batch's kernel: kernels/truncated_group.py."""
+        return kernel.decode(bits, self.n_cities, self._format, self._unrank)
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)

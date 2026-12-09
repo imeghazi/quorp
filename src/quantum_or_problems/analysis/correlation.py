@@ -2,15 +2,12 @@
 correlation.py
 Correlate locality metrics against FVQE convergence metrics.
 
-Expects run-level input (one row per run) with columns matching
-`stats.runs`, e.g.:
-['run_id', 'config_id', 'algorithm', 'runner', 'problem_name',
- 'problem_size', 'instance_id', 'run_index', 'timestamp', 'best_cost',
- 'best_bitstring', 'time_to_solution', 'n_circuit_executions',
- 'optimal_cost', 'energy_history', 'best_cost_history', 'optimal_params',
- 'counts', 'approx_ratio', 'reached_optimal', 'time_to_threshold',
- 'threshold_reached', 'n_iters_to_stabilize', 'time_to_stabilize',
- 'stabilized']
+Expects run-level input (one row per run): analysis.utils.load_results()
+passed through stats.add_run_metrics(), i.e. the run columns (algorithm,
+instance_id, run_index, problem_size, final_best_cost, optimal_cost,
+histories...) plus encoding and the run metrics (approx_ratio,
+reached_optimal, time_to_threshold, threshold_reached, time_to_stabilize,
+stabilized...).
 
 Convergence metrics used by default:
   - time_to_stabilize   -> speed of convergence
@@ -26,7 +23,12 @@ still be passed explicitly via `convergence_cols` if needed.
 from __future__ import annotations
 
 import polars as pl
-from scipy.stats import spearmanr, wilcoxon
+from quantum_or_problems._optional import require
+
+
+def _stats():
+    """scipy.stats, loaded on first use (extra: analysis)."""
+    return require("scipy.stats", "analysis", feature="locality/convergence statistics")
 
 DEFAULT_CONVERGENCE_COLS = [
     "time_to_stabilize",
@@ -135,7 +137,7 @@ def correlate_locality_vs_convergence(
                     }
                 )
                 continue
-            rho, p = spearmanr(valid[locality_col], valid[col])
+            rho, p = _stats().spearmanr(valid[locality_col], valid[col])
             rows.append(
                 {
                     "group": group_label,
@@ -200,7 +202,7 @@ def correlate_locality_within_encoding(
                     }
                 )
                 continue
-            rho, p = spearmanr(valid[locality_col], valid[col])
+            rho, p = _stats().spearmanr(valid[locality_col], valid[col])
             rows.append(
                 {
                     "encoding": enc,
@@ -260,7 +262,7 @@ def paired_comparison(
             "note": note,
         }
 
-    stat, p = wilcoxon(pivot[enc_a], pivot[enc_b])
+    stat, p = _stats().wilcoxon(pivot[enc_a], pivot[enc_b])
     return {
         "metric": metric,
         "enc_a": enc_a,

@@ -5,9 +5,49 @@ Base class for TSP encodings.
 An encoding defines how a TSP permutation is mapped to/from a qubit register.
 """
 
+import functools
 from abc import ABC, abstractmethod
+from typing import final
 
 import numpy as np
+
+from .. import _numba
+
+_MISS = object()
+
+
+def _with_decode_cache(decode):
+    """
+    Wrap an encoding's decode with a per-instance bitstring -> tour cache.
+
+    Decoding is a pure function of (bitstring, n_cities), and once the
+    sampled distribution concentrates most shots repeat a bitstring already
+    decoded. The cache holds at most `decode_cache_size` tours per n_cities
+    (cleared when full); 0 disables it. Callers always get a fresh list.
+    """
+
+    @functools.wraps(decode)
+    def cached_decode(self, bitstring, n_cities):
+        size = self.decode_cache_size
+        if not size:
+            return decode(self, bitstring, n_cities)
+        caches = self.__dict__.get("_decode_caches")
+        if caches is None:
+            caches = self.__dict__["_decode_caches"] = {}
+        cache = caches.get(n_cities)
+        if cache is None:
+            cache = caches[n_cities] = {}
+        hit = cache.get(bitstring, _MISS)
+        if hit is not _MISS:
+            return None if hit is None else list(hit)
+        tour = decode(self, bitstring, n_cities)
+        if len(cache) >= size:
+            cache.clear()
+        cache[bitstring] = None if tour is None else tuple(tour)
+        return tour
+
+    cached_decode._decode_cache_wrapper = True
+    return cached_decode
 
 
 class TSPEncoding(ABC):
@@ -21,10 +61,58 @@ class TSPEncoding(ABC):
         - initial parameter values
     """
 
-    @property
-    @abstractmethod
-    def name(self) -> str:
-        """Short name used in output files and display."""
+    #: Short name, used in algorithm labels, output files and to build the
+    #: encoding by name (TSPEncoding.from_name). Set by each subclass.
+    name: str
+    #: Other names from_name() accepts.
+    aliases: tuple[str, ...] = ()
+
+    #: Max tours kept by the decode cache, per number of cities (0: no cache).
+    #: About 1 KB per entry at 50 cities.
+    decode_cache_size: int = 100_000
+
+    _registry: dict[str, type["TSPEncoding"]] = {}
+
+    def __init_subclass__(cls, **kwargs):
+        """Register every subclass that defines a `name` under it (+ aliases),
+        and give its decode the bitstring -> tour cache."""
+        super().__init_subclass__(**kwargs)
+        decode = cls.__dict__.get("decode")
+        if callable(decode) and not getattr(decode, "_decode_cache_wrapper", False):
+            cls.decode = _with_decode_cache(decode)
+        name = cls.__dict__.get("name")
+        if isinstance(name, str):
+            for key in (name, *cls.aliases):
+                TSPEncoding._registry[key] = cls
+
+    @classmethod
+    def create(cls, n_cities: int) -> "TSPEncoding":
+        """
+        Build the encoding for an n-city instance. Override when the
+        constructor needs n_cities (group-based encodings).
+        """
+        return cls()
+
+    @staticmethod
+    def from_name(name: str, n_cities: int) -> "TSPEncoding":
+        """
+        Encoding registered under `name` (e.g. "miller"), built for n_cities.
+
+        Raises:
+            ValueError: unknown name; the message lists the available ones.
+        """
+        try:
+            cls = TSPEncoding._registry[name]
+        except KeyError:
+            raise ValueError(
+                f"Unknown TSP encoding {name!r}. Available: {TSPEncoding.available()}"
+            ) from None
+        return cls.create(n_cities)
+
+    @staticmethod
+    def available() -> list[str]:
+        """Names accepted by from_name()."""
+        return sorted(TSPEncoding._registry)
 
     @abstractmethod
     def num_qubits(self, n_cities: int) -> int:
@@ -51,6 +139,48 @@ class TSPEncoding(ABC):
             List of city indices representing the tour order.
             Invalid encodings may return None or a repeated-city list.
         """
+
+    @property
+    def supports_batch(self) -> bool:
+        """True when the encoding has a compiled batch decoder (_decode_batch)."""
+        return type(self)._decode_batch is not TSPEncoding._decode_batch
+
+    @final
+    def decode_batch(self, bits, n_cities: int):
+        """
+        decode() of every row of a bit array at once, by the encoding's
+        compiled kernel (kernels/<encoding>.py, numba, extra "fast").
+
+        Args:
+            bits:     (B, num_qubits) uint8 array, bits[:, j] = bitstring[j]
+                      (qubit j, the most significant bit first, as in the
+                      measured strings).
+            n_cities: number of cities.
+
+        Returns:
+            (B, n_cities) int64 array of 0-indexed tours, row b equal to
+            decode(bitstring of row b); or None when the encoding has no
+            kernel (one-hot) or numba is missing: decode the rows one by
+            one then (see TSPProblem.costs_from_bits).
+
+        Raises:
+            ValueError: bits not of shape (B, num_qubits(n_cities)).
+        """
+        expected = self.num_qubits(n_cities)
+        if bits.ndim != 2 or bits.shape[1] != expected:
+            raise ValueError(
+                f"{self.name} for N={n_cities} expects (B, {expected}) bits, got {tuple(bits.shape)}."
+            )
+        if not self.supports_batch or not _numba.AVAILABLE:
+            return None
+        return self._decode_batch(np.ascontiguousarray(bits, dtype=np.uint8), n_cities)
+
+    def _decode_batch(self, bits: np.ndarray, n_cities: int) -> np.ndarray:
+        """
+        The kernel call of decode_batch: bits already checked, contiguous
+        uint8, numba available. Encodings with a kernel override it.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:

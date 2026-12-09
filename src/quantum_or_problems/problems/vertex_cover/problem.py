@@ -21,17 +21,22 @@ Oracle structure:
     Phase 4 — uncompute phases 2 and 1 in reverse order.
 """
 
+import itertools
 import math
-from quantum_or_lib.core.problem import QuantumOptimizationProblem
-from quantum_or_lib.core.mixins.grover import GroverMixin
-from quantum_or_lib.core.mixins.ilp import ILPMixin
-from quantum_or_lib.core.circuit import QCircuit
-from quantum_or_lib.primitives.encodings import encode
+import os
+
 from quantum_or_lib.arithmetic.comparators import apply_leq
 from quantum_or_lib.arithmetic.counting import apply_popcount, apply_un_popcount
+from quantum_or_lib.core.circuit import QCircuit
+from quantum_or_lib.core.mixins.ilp import ILPMixin
+from quantum_or_lib.core.mixins.qmf import QMFMixin
+from quantum_or_lib.core.problem import QuantumOptimizationProblem
+from quantum_or_lib.primitives.encodings import encode
+
+from quantum_or_problems._optional import require
 
 
-class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
+class VertexCoverProblem(QuantumOptimizationProblem, QMFMixin, ILPMixin):
     """
     Minimum Vertex Cover problem.
 
@@ -39,12 +44,13 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
     valid vertex covers of cardinality strictly below the given threshold.
     """
 
-    def __init__(self, n_nodes: int, edges: list, backend: str = "pytket"):
+    def __init__(self, n_nodes: int, edges: list, instance_id: str | None = None):
         """
         Args:
             n_nodes: number of nodes in the graph (nodes indexed 1..n).
             edges:   list of (u, v) tuples representing undirected edges.
                      Nodes are 1-indexed.
+            instance_id: identifier of the instance (default: random).
 
         Raises:
             ValueError: if n_nodes < 2.
@@ -58,7 +64,7 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
                     f"Edge ({u}, {v}) references node outside [1, {n_nodes}]."
                 )
 
-        super().__init__(name="VertexCover", backend=backend)
+        super().__init__(name="VertexCover", instance_id=instance_id)
         self.n_nodes = n_nodes
         self.edges = edges
         self.n_edges = len(edges)
@@ -66,6 +72,15 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
         # Derived register sizes
         self._n_card_bits = math.ceil(math.log2(n_nodes)) + 1  # holds values 0..n
         self._n_buffer_bits = self._n_card_bits  # same size for buffer
+
+    @classmethod
+    def path_graph(cls, n_nodes: int) -> "VertexCoverProblem":
+        """Path 1-2-...-n: the smallest test instances (n=4: 20 qubits)."""
+        return cls(
+            n_nodes=n_nodes,
+            edges=[(i, i + 1) for i in range(1, n_nodes)],
+            instance_id=f"path{n_nodes}",
+        )
 
     # ------------------------------------------------------------------
     # Qubit layout
@@ -125,7 +140,7 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
         buffer = list(range(offset, offset + k))
         offset += k
         carry = list(range(offset, offset + 1))
-        offsILPMixinet += 1
+        offset += 1
         inf = list(range(offset, offset + 1))
         offset += 1
         anc = list(range(offset, offset + m))
@@ -145,7 +160,7 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
         }
 
     # ------------------------------------------------------------------
-    # GroverMixin
+    # QMFMixin
     # ------------------------------------------------------------------
 
     def get_grover_oracle(self, threshold=None) -> QCircuit:
@@ -165,7 +180,7 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
             threshold = self.n_nodes  # accept all valid covers
 
         qc = QCircuit(
-            self.num_qubits, backend=self.backend, name=f"OracleVC_t{threshold}"
+            self.num_qubits, name=f"OracleVC_t{threshold}"
         )
         reg = self._register_layout()
 
@@ -242,7 +257,6 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
         qc = QCircuit(
             self.num_qubits,
             num_clbits=self.n_nodes,
-            backend=self.backend,
             name="StatePrepVC",
         )
         reg = self._register_layout()
@@ -268,8 +282,19 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
         """
         return sum(int(b) for b in bitstring[: self.n_nodes])
 
-    def decode(self, bitstring: str):
-        return bitstring  # or parse into a set of node indices
+    @property
+    def num_decision_variables(self) -> int:
+        return self.n_nodes
+
+    def decode(self, bitstring: str) -> str:
+        """Node-register part of a bitstring ('1' = node in the cover)."""
+        return bitstring[: self.n_nodes]
+
+    def format_solution(self, bitstring: str) -> str:
+        """Cover as a list of 1-indexed nodes."""
+        cover = [i + 1 for i, b in enumerate(bitstring[: self.n_nodes]) if b == "1"]
+        valid = "" if self.is_feasible(bitstring, None) else "  (not a cover)"
+        return f"{cover}{valid}"
 
     def is_feasible(self, bitstring: str, threshold) -> bool:
         """
@@ -291,8 +316,78 @@ class VertexCoverProblem(QuantumOptimizationProblem, GroverMixin, ILPMixin):
                 return False
         return True
 
-    def solve_exactly():
-        pass
-    
-    def draw_solution():
-        pass
+    def solve_exactly(self) -> dict:
+        """
+        Minimum vertex cover by enumeration (2^n_nodes candidates).
+
+        Returns:
+            {"solution": bitstring of the optimal cover, "cost": its size}.
+        """
+        for size in range(self.n_nodes + 1):
+            for cover in itertools.combinations(range(self.n_nodes), size):
+                bits = "".join("1" if i in cover else "0" for i in range(self.n_nodes))
+                if self.is_feasible(bits, None):
+                    return {"solution": bits, "cost": size}
+        raise RuntimeError("No vertex cover found.")  # unreachable: all nodes cover
+
+    # ------------------------------------------------------------------
+    # ILPMixin
+    # ------------------------------------------------------------------
+
+    def get_ilp_model(self):
+        """min sum(x) s.t. x_u + x_v >= 1 for every edge (u, v)."""
+        pyo = require("pyomo.environ", "ilp", feature="VertexCoverProblem.get_ilp_model")
+        model = pyo.ConcreteModel("VertexCover")
+        nodes = range(1, self.n_nodes + 1)
+        model.x = pyo.Var(nodes, domain=pyo.Binary)
+        model.objective = pyo.Objective(expr=sum(model.x[i] for i in nodes), sense=pyo.minimize)
+        model.cover = pyo.ConstraintList()
+        for u, v in self.edges:
+            model.cover.add(model.x[u] + model.x[v] >= 1)
+        return model
+
+    def decode_ilp_solution(self, variables: dict) -> str:
+        """ILP variable values ({"x_i": value}, or Pyomo's "x[i]") -> cover bitstring."""
+
+        def value(i):
+            return variables.get(f"x_{i}", variables.get(f"x[{i}]", 0))
+
+        return "".join("1" if round(value(i)) == 1 else "0" for i in range(1, self.n_nodes + 1))
+
+    def draw_solution(
+        self,
+        solution: str,
+        filepath: str = "./img/vc_solution.png",
+        optimal_solution: str | None = None,
+    ):
+        """
+        Draw the graph with the cover's nodes highlighted (orange); nodes of
+        `optimal_solution` get a green outline.
+        """
+        plt = require("matplotlib.pyplot", "tsp", feature="VertexCoverProblem.draw_solution")
+        nx = require("networkx", "tsp", feature="VertexCoverProblem.draw_solution")
+        graph = nx.Graph()
+        graph.add_nodes_from(range(1, self.n_nodes + 1))
+        graph.add_edges_from(self.edges)
+        colors = [
+            "tab:orange" if solution[i - 1] == "1" else "lightgray" for i in graph.nodes
+        ]
+        edgecolors = [
+            "green" if optimal_solution and optimal_solution[i - 1] == "1" else "black"
+            for i in graph.nodes
+        ]
+        fig, ax = plt.subplots(figsize=(5, 4))
+        nx.draw(
+            graph,
+            nx.spring_layout(graph, seed=0),
+            ax=ax,
+            with_labels=True,
+            node_color=colors,
+            edgecolors=edgecolors,
+            linewidths=2,
+        )
+        ax.set_title(f"Vertex cover {self.format_solution(solution)}")
+        os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
+        fig.savefig(filepath, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Solution saved to {filepath}")

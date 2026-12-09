@@ -5,30 +5,60 @@ build-backend = "hatchling.build"
 [tool.hatch.metadata]
 allow-direct-references = true
 
-#[tool.uv.sources]
+# Local development: use the sibling lib checkout. Comment the
+# quantum-or-lib line to install the lib from git (the dependency below).
+# tsplib95: maintained fork of the unmaintained upstream (networkx/tabulate
+# caps lifted, pyproject packaging); PyPI only has upstream 0.7.1. uv.lock
+# pins the exact commit; `uv lock --upgrade-package tsplib95` follows master.
+[tool.uv.sources]
 #quantum-or-lib = { path = "../quantum-or-lib", editable = true }
+tsplib95 = { git = "https://github.com/imeghazi/tsplib95", branch = "master" }
 
 [project]
 name = "quantum-or-problems"
 version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
-requires-python = ">=3.11"
+requires-python = ">=3.13,<3.14"
 dependencies = [
     "quantum-or-lib @ git+https://gite.lirmm.fr/quantum/quantum-or-lib.git@dev",
+    #"quantum-or-lib",
     "numpy",
     "polars",
-    "platformdirs",
-    "pyfwht>=2.0.1",
+    "pyyaml",
+    "python-dotenv",
+    "jupyter>=1.1.1",
 ]
+
+[project.scripts]
+qor = "quantum_or_problems.cli.__main__:main"
 
 [project.optional-dependencies]
 
 #algorithms
-vqa = ["sympy"]
-qubo = ["pyqubo"]
+vqa = [
+    "sympy",
+    "pyqubo",
+    "dwave-neal>=0.6",
+] # pyqubo: QAOA cost Hamiltonians; dwave-neal<0.6 (pyqubo dep) only builds from source, broken since Python 3.11
+#qubo = ["pyqubo"]
 
 #problems
-tsp = ["networkx","matplotlib",]
+tsp = [
+    "networkx",
+    "matplotlib",
+    "tsplib95>=0.7.2",
+    "python-tsp",
+] #python-tsp: exact optimum
+
+#speed
+fast = ["numba>=0.60"] # compiled TSP decoding and tour costs (problems/travelling_salesman/kernels/)
+
+#analyse
+influence = ["pyfwht>=2.0.1,<3"]
+analysis = [
+    "scipy>=1.10",
+    "matplotlib",
+] # analysis.correlation/locality, graphics.plots
 
 #runners
 qiskit = ["quantum-or-lib[qiskit]"]
@@ -37,19 +67,32 @@ pennylane = ["quantum-or-lib[pennylane]"]
 matcha = ["quantum-or-lib[matcha]"]
 ilp = ["quantum-or-lib[ilp]"]
 ibm = ["quantum-or-lib[ibm]"]
-all-runners = ["quantum-or-lib[qiskit,myqlm,pennylane,ibm,matcha]"]
+# matcha needs qiskit<2 and ibm needs qiskit>=2: matcha is not in all-runners.
+all-runners = ["quantum-or-lib[qiskit,myqlm,pennylane,ibm]"]
 
 #solvers
 bayesian = ["quantum-or-lib[bayesian]"]
 scipy = ["quantum-or-lib[scipy]"]
 all-optimizers = ["quantum_or_lib[all-optimizers]"]
 
+all = ["quantum-or-lib[all]", "quantum-or-problems[vqa,tsp,influence,analysis,fast]"]
 
-all = ["quantum-or-lib[all]","quantum-or-problems[vqa,qubo,tsp]"]
+[tool.uv]
+conflicts = [
+    [
+        { extra = "matcha" },
+        { extra = "ibm" },
+    ],
+    [
+        { extra = "matcha" },
+        { extra = "all-runners" },
+    ],
+    [
+        { extra = "matcha" },
+        { extra = "all" },
+    ],
+]
+no-build-package = ["ibm-platform-services"]
 
 [dependency-groups]
-dev = [
-    "ipykernel>=7.3.0",
-    "pyarrow>=25.0.0",
-    "scipy>=1.17.1",
-]
+dev = ["ipykernel>=7.3.0", "pyarrow>=25.0.0", "scipy>=1.17.1"]

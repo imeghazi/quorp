@@ -6,11 +6,19 @@ Encodes a permutation of n cities using ceil(log2(n!)) qubits.
 """
 
 import math
+from functools import lru_cache
 
 import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 
+from ..kernels import lehmer as kernel
 from ._base import TSPEncoding
+
+
+@lru_cache(maxsize=None)
+def _factorials(n: int) -> tuple[int, ...]:
+    """(0!, 1!, ..., n!)."""
+    return tuple(math.factorial(i) for i in range(n + 1))
 
 
 class LehmerEncoding(TSPEncoding):
@@ -21,9 +29,7 @@ class LehmerEncoding(TSPEncoding):
     Uses ceil(log2(n!)) qubits — compact but not all bitstrings are valid tours.
     """
 
-    @property
-    def name(self) -> str:
-        return "lehmer"
+    name = "lehmer"
 
     def num_qubits(self, n_cities: int) -> int:
         return math.ceil(math.log2(math.factorial(n_cities)))
@@ -39,15 +45,18 @@ class LehmerEncoding(TSPEncoding):
         Returns:
             List of city indices (0-indexed tour).
         """
-        rank = int(bitstring, 2) % math.factorial(n_cities)
+        factorials = _factorials(n_cities)
+        rank = int(bitstring, 2) % factorials[n_cities]
         cities = list(range(n_cities))
         tour = []
         for i in range(n_cities, 0, -1):
-            f = math.factorial(i - 1)
-            idx = rank // f
-            rank %= f
+            idx, rank = divmod(rank, factorials[i - 1])
             tour.append(cities.pop(idx))
         return tour
+
+    def _decode_batch(self, bits, n_cities: int):
+        """decode_batch's kernel: kernels/lehmer.py."""
+        return kernel.decode(bits, n_cities)
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
         ry_brickwork_ansatz(qc, theta, num_qubits, p)
