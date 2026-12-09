@@ -5,7 +5,6 @@ TSP experiment builders and computations, referenced by name from YAML specs
 (see experiments/*.yaml at the repo root).
 """
 
-from functools import partial
 from itertools import product
 
 from quantum_or_lib.algorithms import FVQE, QAOA, SampledVQE
@@ -650,15 +649,24 @@ def build_classical(p) -> dict:
 @register_computation("influence")
 def influence(p: dict, encodings: list[str] | None = None, max_memory_mb: int = 1024):
     """
-    Fourier-analytic influence per (instance, encoding).
+    Fourier-analytic influence per (instance, encoding): exact (when the 2^q
+    evaluations fit in max_memory_mb) and Monte-Carlo estimated.
 
-    opts: encodings (default: the experiment's params.encodings), max_memory_mb.
-    Needs the `influence` extra (pyfwht), imported only when enabled.
+    opts: encodings (default: the encodings of the shard's own algorithms,
+    so with one task per run each task computes only its algorithm's
+    encoding), max_memory_mb. Needs the `influence` extra (pyfwht) for the
+    exact values, imported only when enabled.
     """
     from quantum_or_problems.analysis.influence import compute_instance_influence
 
-    return partial(
-        compute_instance_influence,
-        encodings=make_encodings(encodings or p["encodings"], _n_cities(p)),
-        max_memory_mb=max_memory_mb,
-    )
+    n = _n_cities(p)
+
+    def compute(ctx):
+        names = encodings or list(
+            dict.fromkeys(item.algo_config.tags["encoding"] for item in ctx.work_items)
+        )
+        return compute_instance_influence(
+            ctx, encodings=make_encodings(names, n), max_memory_mb=max_memory_mb
+        )
+
+    return compute

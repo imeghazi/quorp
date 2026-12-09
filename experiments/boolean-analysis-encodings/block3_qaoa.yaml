@@ -1,6 +1,4 @@
-# Block 2, QAOA: textbook (X mixer, m = 4 only) and constraint-preserving
-# QAOA-XY (m = 4, 6; 25 qubits at m = 6). p / iters: TO SET FROM pilot_qaoa.
-name: block2_qaoa
+name: block3_qaoa
 builder: tsp_qaoa
 runner: numpy
 grid:

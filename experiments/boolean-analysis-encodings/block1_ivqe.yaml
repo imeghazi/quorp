@@ -1,0 +1,27 @@
+name: block1_ivqe
+builder: tsp_iterative
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 30
+  runs: 1
+  run_seed: 0
+  optimum: null
+  rounds: 101
+  iters: 1000
+  shots: 200
+  tol: 0.01
+  patience: 50
+  inners: [vqe]
+  vqe_optimizers: [parameter_shift]
+  vqe_lr: 0.1
+  recenters: [two_opt_best, random_permutation]
+  encodings: [miller, lehmer, gray_trotter, random, group, truncated_group]
+output: { dir: results, format: parquet, level: compact }
+slurm:
+  time: {6: "1:00:00", 10: "2:00:00", 12: "3:00:00", 14: "6:00:00", 16: "7:00:00", 22: "8:00:00", 24: "11:00:00", 26: "17:00:00", 28: "11:00:00", 30: "17:00:00"}
+  cpus: 1
+  mem: 4G
+  shards: items             # one task per (instance, algorithm, seed)
+  max_concurrent: 50

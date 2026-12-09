@@ -1,0 +1,18 @@
+name: block2_classical_random
+builder: tsp_classical
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 30
+  runs: 1
+  run_seed: 0
+  optimum: null
+  classical: [two_opt, grasp, pbil]
+  grasp_alpha: 1
+  max_cost_evals: 1000000000
+  pbil_encodings: [miller]
+  pbil_iters: 100000
+  pbil_shots: 200
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "4:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

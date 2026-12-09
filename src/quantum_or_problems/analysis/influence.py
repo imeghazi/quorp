@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 import warnings
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,9 +28,26 @@ def sign_to_label(sign: tuple[int, ...]) -> str:
     return "".join("0" if sign[i] == 1 else "1" for i in range(len(sign)))
 
 
+#: Rows decoded per costs_from_bits call (bounds the bit and tour arrays).
+_CHUNK = 1 << 17
+
+
+def _costs(problem, bits: np.ndarray) -> np.ndarray:
+    """Costs of the (B, q) bit rows under `problem`'s encoding, by chunks:
+    decode_batch + compiled tour costs (TSPProblem.costs_from_bits), or
+    row by row without numba."""
+    return np.concatenate(
+        [problem.costs_from_bits(bits[s : s + _CHUNK]) for s in range(0, len(bits), _CHUNK)]
+    )
+
+
 def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
-    """Exact local influences, normalized Fourier weights, and total influence
-    via the fast Walsh-Hadamard transform."""
+    """Exact local influences, normalized Fourier weights, total influence
+    and variance Var[f] (sum of the weights of degree >= 1) via the fast
+    Walsh-Hadamard transform.
+
+    Returns (local_influences, normalized_weights, total_influence, variance).
+    """
     num_qubit = encoding.num_qubits(n_cities)
     required_mb = (2**num_qubit * 8) / (1024**2)
     if required_mb > max_memory_mb:
@@ -37,36 +55,42 @@ def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
             f"Memory limit exceeded: {required_mb:.2f} MB required for {num_qubit} qubits "
             f"(limit: {max_memory_mb} MB)."
         )
-
-    evaluations = np.zeros(2**num_qubit)
-
-    for k in range(2**num_qubit):
-        x_str = f"{k:0{num_qubit}b}"[::-1]
-        decoded = encoding.decode(x_str, n_cities)
-        evaluations[k] = problem.cost(decoded)
-
+    # Before the 2^q evaluations, so a missing extra fails at once.
     fwht = require("pyfwht", "influence", feature="Influence analysis")
+
+    # evaluations[k] = f(x) with x_j = bit j of k (character j of the
+    # bitstring), by chunks of k.
+    problem = problem.with_encoding(encoding)
+    shifts = np.arange(num_qubit, dtype=np.int64)
+    evaluations = np.empty(2**num_qubit)
+    for start in range(0, 2**num_qubit, _CHUNK):
+        k = np.arange(start, min(start + _CHUNK, 2**num_qubit), dtype=np.int64)
+        bits = ((k[:, None] >> shifts) & 1).astype(np.uint8)
+        evaluations[start : start + len(k)] = problem.costs_from_bits(bits)
+
     fourier_coeffs = fwht.fwht(evaluations) / (2**num_qubit)
+    del evaluations
+    coef_sq = np.square(fourier_coeffs, out=fourier_coeffs)
 
-    local_influences = np.zeros(num_qubit)
-    weights_by_degree = np.zeros(num_qubit + 1)
+    # Inf_i = sum of f^(S)^2 over S containing i: the k with bit i set are
+    # the [:, 1, :] slice of the (.., 2, 2^i) view.
+    local_influences = np.array(
+        [coef_sq.reshape(-1, 2, 2**i)[:, 1, :].sum() for i in range(num_qubit)]
+    )
+    # |S| of every k (popcount), built by doubling: k < 2^(i+1) = [k, k + 2^i].
+    degree = np.zeros(1, dtype=np.uint8)
+    for _ in range(num_qubit):
+        degree = np.concatenate([degree, degree + 1])
+    weights_by_degree = np.bincount(degree, weights=coef_sq, minlength=num_qubit + 1)
 
-    for k, coef in enumerate(fourier_coeffs):
-        coef_sq = coef**2
-        degree = k.bit_count()
-        weights_by_degree[degree] += coef_sq
-        for i in range(num_qubit):
-            if k & (1 << i):
-                local_influences[i] += coef_sq
-
-    total_influence = sum(d * weights_by_degree[d] for d in range(num_qubit + 1))
+    total_influence = float(np.arange(num_qubit + 1) @ weights_by_degree)
 
     total_variance = np.sum(weights_by_degree[1:])
     normalized_weights = (
         weights_by_degree / total_variance if total_variance > 0 else weights_by_degree
     )
 
-    return local_influences, normalized_weights, total_influence
+    return local_influences, normalized_weights, total_influence, float(total_variance)
 
 
 def estimate_total_influence(
@@ -74,35 +98,37 @@ def estimate_total_influence(
 ):
     """Monte-Carlo estimator of total influence I[f] (O'Donnell Def 2.17/2.27).
 
-    Returns (local_influences, total_influence, half_width).
+    Var[f] is estimated from the same evaluations: the 2N points x^(i->1)
+    and x^(i->-1) are each uniform (the pairs share all bits but one, so
+    they are not independent, which only widens its error a little).
+
+    Returns (local_influences, total_influence, half_width, variance).
     """
     num_qubit = encoding.num_qubits(n_cities)
     rng = np.random.default_rng(seed)
     L = 2 * math.sqrt(n_cities) + 2
     N = int(np.ceil(L / (delta**2)))
 
-    inf_sum, inf_cnt = np.zeros(num_qubit), np.zeros(num_qubit)
+    # N uniform x and coordinates i, all at once. Sign +1 is bit 0, so x
+    # with x_i = +1 ("up") has bit i at 0, and "dn" has it at 1.
+    x = rng.integers(0, 2, size=(N, num_qubit), dtype=np.uint8)
+    i = rng.integers(num_qubit, size=N)
+    rows = np.arange(N)
+    up, dn = x, x.copy()
+    up[rows, i] = 0
+    dn[rows, i] = 1
 
-    for _ in range(N):
-        x = tuple(1 - 2 * b for b in rng.integers(0, 2, size=num_qubit))
-        i = int(rng.integers(num_qubit))
-        up = x[:i] + (1,) + x[i + 1 :]
-        dn = x[:i] + (-1,) + x[i + 1 :]
-
-        z = (
-            (
-                problem.cost(encoding.decode(sign_to_label(up), n_cities))
-                - problem.cost(encoding.decode(sign_to_label(dn), n_cities))
-            )
-            / 2.0
-        ) ** 2
-        inf_sum[i] += z
-        inf_cnt[i] += 1
+    problem = problem.with_encoding(encoding)
+    c_up, c_dn = _costs(problem, up), _costs(problem, dn)
+    z = ((c_up - c_dn) / 2.0) ** 2
+    variance = float(np.var(np.concatenate([c_up, c_dn]), ddof=1))
+    inf_sum = np.bincount(i, weights=z, minlength=num_qubit)
+    inf_cnt = np.bincount(i, minlength=num_qubit).astype(float)
 
     total_influence = num_qubit * float(inf_sum.sum() / float(N))
     half_width = delta / 2
     local_influences = inf_sum / np.maximum(inf_cnt, 1.0)
-    return local_influences, total_influence, half_width
+    return local_influences, total_influence, half_width, variance
 
 
 @dataclass
@@ -187,10 +213,10 @@ def run_influence_study(
             problem = problem_generator(n_cities, base_seed + instance_idx)
 
             for name, enc in active_encoding.items():
-                loc_inf, weights, tot_inf = compute_total_influence(
+                loc_inf, weights, tot_inf, _ = compute_total_influence(
                     enc, n_cities, problem, max_memory_mb
                 )
-                loc_inf_est, tot_inf_est, _ = estimate_total_influence(
+                loc_inf_est, tot_inf_est, _, _ = estimate_total_influence(
                     enc, n_cities, problem
                 )
                 sums_exact_total[name] += tot_inf
@@ -308,7 +334,9 @@ def compute_instance_influence(
         Polars DataFrame with columns: instance_id, n_cities, encoding,
         total_influence_exact, total_influence_estimated,
         estimate_half_width, local_influence_exact (list[float]),
-        local_influence_estimated (list[float]), spectral_weights (list[float]).
+        local_influence_estimated (list[float]), spectral_weights (list[float]),
+        variance_exact, variance_estimated (Var[f] under uniform bitstrings;
+        total influence / variance is scale-free).
     """
     if hasattr(ctx, "instances"):
         seen_instances = ctx.instances
@@ -321,9 +349,9 @@ def compute_instance_influence(
     for instance_id, instance in seen_instances.items():
         n_cities = instance.n_cities
         for encoding_label, encoding in encodings.items():
-            total_inf, local_inf, weights = None, None, None
+            total_inf, local_inf, weights, variance = None, None, None, None
             try:
-                local_inf, weights, total_inf = compute_total_influence(
+                local_inf, weights, total_inf, variance = compute_total_influence(
                     encoding, n_cities, instance, max_memory_mb
                 )
             except MemoryError:
@@ -331,8 +359,10 @@ def compute_instance_influence(
                 warnings.warn(
                     f"MemoryError ignored for {encoding_label} with {n_cities} cities {num_qubits} qubits). Exact values will be set to null."
                 )
-            local_inf_est, total_inf_est, half_width = estimate_total_influence(
-                encoding, n_cities, instance
+            # Seeded by (instance, encoding): a pair computed on several
+            # shards gives identical rows (dropped by read_merged_influence).
+            local_inf_est, total_inf_est, half_width, variance_est = estimate_total_influence(
+                encoding, n_cities, instance, seed=influence_seed(instance_id, encoding_label)
             )
             records.append(
                 {
@@ -348,13 +378,20 @@ def compute_instance_influence(
                     "spectral_weights": [float(x) for x in weights]
                     if weights is not None
                     else None,
+                    "variance_exact": variance,
                     "total_influence_estimated": float(total_inf_est),
                     "estimate_half_width": float(half_width),
                     "local_influence_estimated": [float(x) for x in local_inf_est],
+                    "variance_estimated": variance_est,
                 }
             )
 
     return pl.DataFrame(records, schema=INFLUENCE_SCHEMA)
+
+
+def influence_seed(instance_id: str, encoding_label: str) -> int:
+    """Seed of the Monte-Carlo estimator for one (instance, encoding)."""
+    return zlib.crc32(f"{instance_id}|{encoding_label}".encode())
 
 
 # ---------------------------------------------------------------------------
@@ -371,9 +408,11 @@ INFLUENCE_SCHEMA = {
     "total_influence_exact": pl.Float64,
     "local_influence_exact": pl.List(pl.Float64),
     "spectral_weights": pl.List(pl.Float64),
+    "variance_exact": pl.Float64,
     "total_influence_estimated": pl.Float64,
     "estimate_half_width": pl.Float64,
     "local_influence_estimated": pl.List(pl.Float64),
+    "variance_estimated": pl.Float64,
 }
 
 INFLUENCE_NESTED_COLUMNS = (
@@ -400,6 +439,11 @@ def merge_influence(exp_dir, n_shards, fmt=OutputFormat.PARQUET, delete_shards=F
 
 
 def read_merged_influence(exp_dir, fmt=None) -> pl.DataFrame:
-    """Read the merged influence file of an experiment folder."""
+    """
+    Read the merged influence file of an experiment folder, one row per
+    (instance, encoding): with one task per run, a pair is computed by every
+    task of its instance and encoding, with identical results.
+    """
     df = read_merged(exp_dir, "influence", fmt)
-    return df.cast({k: v for k, v in INFLUENCE_SCHEMA.items() if k in df.columns})
+    df = df.cast({k: v for k, v in INFLUENCE_SCHEMA.items() if k in df.columns})
+    return df.unique(["instance_id", "encoding"], keep="first", maintain_order=True)
