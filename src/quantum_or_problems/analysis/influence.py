@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import warnings
 import zlib
-from dataclasses import dataclass
 
 import numpy as np
 import polars as pl
@@ -45,6 +44,10 @@ def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
     """Exact local influences, normalized Fourier weights, total influence
     and variance Var[f] (sum of the weights of degree >= 1) via the fast
     Walsh-Hadamard transform.
+
+    normalized_weights[d] = W^d[f] / Var[f] for d >= 1 (they sum to 1);
+    normalized_weights[0] is 0: the weight of degree 0 is E[f]^2, not part
+    of the variance.
 
     Returns (local_influences, normalized_weights, total_influence, variance).
     """
@@ -85,18 +88,24 @@ def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
 
     total_influence = float(np.arange(num_qubit + 1) @ weights_by_degree)
 
-    total_variance = np.sum(weights_by_degree[1:])
-    normalized_weights = (
-        weights_by_degree / total_variance if total_variance > 0 else weights_by_degree
-    )
+    total_variance = float(np.sum(weights_by_degree[1:]))
+    normalized_weights = np.zeros(num_qubit + 1)
+    if total_variance > 0:
+        normalized_weights[1:] = weights_by_degree[1:] / total_variance
 
-    return local_influences, normalized_weights, total_influence, float(total_variance)
+    return local_influences, normalized_weights, total_influence, total_variance
 
 
 def estimate_total_influence(
     encoding, n_cities: int, problem, delta: float = 0.01, seed: int | None = None
 ):
     """Monte-Carlo estimator of total influence I[f] (O'Donnell Def 2.17/2.27).
+
+    N = ceil((2 sqrt(n_cities) + 2) / delta^2) samples (x, i), each giving
+    z = ((f(x^(i->1)) - f(x^(i->-1))) / 2)^2, and I[f] ~ q * mean(z).
+    half_width is the empirical 95% confidence half-width of that estimate
+    (1.96 * q * std(z) / sqrt(N)): costs are not bounded in [-1, 1], so the
+    Boolean-function bounds do not apply.
 
     Var[f] is estimated from the same evaluations: the 2N points x^(i->1)
     and x^(i->-1) are each uniform (the pairs share all bits but one, so
@@ -125,171 +134,99 @@ def estimate_total_influence(
     inf_sum = np.bincount(i, weights=z, minlength=num_qubit)
     inf_cnt = np.bincount(i, minlength=num_qubit).astype(float)
 
-    total_influence = num_qubit * float(inf_sum.sum() / float(N))
-    half_width = delta / 2
+    total_influence = num_qubit * float(z.mean())
+    half_width = 1.96 * num_qubit * float(z.std(ddof=1)) / math.sqrt(N) if N > 1 else math.inf
     local_influences = inf_sum / np.maximum(inf_cnt, 1.0)
     return local_influences, total_influence, half_width, variance
 
 
-@dataclass
-class InfluenceResults:
-    """Container for the three tidy Polars dataframes produced by a study."""
-
-    global_df: pl.DataFrame
-    local_df: pl.DataFrame
-    spectral_df: pl.DataFrame
-
-    def write_parquet(self, out_dir: str = "./data") -> None:
-        import os
-
-        os.makedirs(out_dir, exist_ok=True)
-        self.global_df.write_parquet(f"{out_dir}/influence_global.parquet")
-        self.local_df.write_parquet(f"{out_dir}/influence_local.parquet")
-        self.spectral_df.write_parquet(f"{out_dir}/influence_spectral.parquet")
-
-
 def run_influence_study(
     encodings: list[str],
-    target_sizes: list[int],
-    problem_generator,
+    sizes: list[int] = (),
     n_instances: int = 25,
     base_seed: int = 0,
-    show_progress: bool = True,
+    files: list[str] = (),
     max_memory_mb: int = 1024,
     max_qubits: int = 24,
-) -> InfluenceResults:
+    show_progress: bool = True,
+) -> pl.DataFrame:
     """
-    Run the full exact + estimated influence study over `target_sizes`.
+    Influence of `encodings` on random instances and/or instance files,
+    outside any experiment: one row per (instance, encoding), in
+    INFLUENCE_SCHEMA (the frame of the experiment computation "influence",
+    so the same notebook helpers apply).
 
     Args:
-        encodings:         encoding names (see TSPEncoding.available()).
-        target_sizes:      numbers of cities.
-        problem_generator: callable(n_cities, seed) -> TSPProblem.
-        n_instances:       instances per size (seeds base_seed, base_seed+1...).
-        max_memory_mb:     memory limit of one exact transform.
-        max_qubits:        encodings needing more qubits at a size are skipped
-                           at that size (exact influence enumerates 2^qubits
-                           bitstrings), with a warning.
+        encodings:     encoding names (see TSPEncoding.available()), aliases
+                       or "all" (see TSPEncoding.resolve_names).
+        sizes:         numbers of cities of the random instances.
+        n_instances:   random instances per size, seeds base_seed,
+                       base_seed + 1, ... (the instances of the experiments
+                       with the same size / seed: same instance_id).
+        files:         TSPLIB (.tsp) or JSON instance files.
+        max_memory_mb: memory limit of one exact transform (above it the
+                       exact columns are null, the estimate is kept).
+        max_qubits:    no exact values (null, with a warning) for an encoding
+                       needing more qubits on an instance: the exact transform
+                       evaluates all 2^q bitstrings. The estimate is always
+                       computed (a fixed sample, ~ (2 sqrt(n) + 2) 10^4 pairs).
     """
     from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+    from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 
-    global_records, local_records, spectral_records = [], [], []
-    total_iterations = len(target_sizes) * n_instances * len(encodings)
-
-    progress = tqdm(
-        total=total_iterations,
-        desc="Analyzing encodings",
-        unit="calc",
-        disable=not show_progress,
-    )
-
-    for n_cities in target_sizes:
-        active_encoding = {}
+    encodings = TSPEncoding.resolve_names(encodings)
+    sources = [{"size": n, "seed": base_seed + i} for n in sizes for i in range(n_instances)]
+    sources += [{"file": f} for f in files]
+    frames = []
+    for source in tqdm(sources, desc="Influence", unit="instance", disable=not show_progress):
+        problem = TSPProblem.load(**source)
+        selected = {}
         for name in encodings:
-            enc = TSPEncoding.from_name(name, n_cities)
-            if enc.num_qubits(n_cities) > max_qubits:
-                warnings.warn(
-                    f"Skipping {enc.name} at n={n_cities}: "
-                    f"{enc.num_qubits(n_cities)} qubits > max_qubits={max_qubits}."
-                )
-                progress.update(n_instances)
-                continue
-            active_encoding[enc.name] = enc
-
-        sums_exact_total = {n: 0.0 for n in active_encoding}
-        sums_exact_local = {
-            n: np.zeros(enc.num_qubits(n_cities)) for n, enc in active_encoding.items()
-        }
-        sums_exact_weights = {
-            n: np.zeros(enc.num_qubits(n_cities) + 1)
-            for n, enc in active_encoding.items()
-        }
-        sums_est_total = {n: 0.0 for n in active_encoding}
-        sums_est_local = {
-            n: np.zeros(enc.num_qubits(n_cities)) for n, enc in active_encoding.items()
-        }
-
-        for instance_idx in range(n_instances):
-            problem = problem_generator(n_cities, base_seed + instance_idx)
-
-            for name, enc in active_encoding.items():
-                loc_inf, weights, tot_inf, _ = compute_total_influence(
-                    enc, n_cities, problem, max_memory_mb
-                )
-                loc_inf_est, tot_inf_est, _, _ = estimate_total_influence(
-                    enc, n_cities, problem
-                )
-                sums_exact_total[name] += tot_inf
-                sums_exact_local[name] += loc_inf
-                sums_exact_weights[name] += weights
-                sums_est_total[name] += tot_inf_est
-                sums_est_local[name] += loc_inf_est
-                progress.update(1)
-
-        for name in active_encoding:
-            _append_records(
-                global_records,
-                local_records,
-                spectral_records,
-                encoding_label=f"{name}_exact",
-                n_cities=n_cities,
-                avg_total=sums_exact_total[name] / n_instances,
-                avg_local=sums_exact_local[name] / n_instances,
-                avg_weights=sums_exact_weights[name] / n_instances,
+            enc = TSPEncoding.from_name(name, problem.n_cities)
+            selected[enc.name] = enc
+        frames.append(
+            compute_instance_influence(
+                {problem.instance_id: problem},
+                selected,
+                max_memory_mb=max_memory_mb,
+                max_exact_qubits=max_qubits,
             )
-            _append_records(
-                global_records,
-                local_records,
-                spectral_records,
-                encoding_label=f"{name}_estimated",
-                n_cities=n_cities,
-                avg_total=sums_est_total[name] / n_instances,
-                avg_local=sums_est_local[name] / n_instances,
-                avg_weights=None,
-            )
-
-    progress.close()
-
-    return InfluenceResults(
-        global_df=pl.DataFrame(global_records),
-        local_df=pl.DataFrame(local_records),
-        spectral_df=pl.DataFrame(spectral_records),
-    )
-
-
-def _append_records(
-    global_records,
-    local_records,
-    spectral_records,
-    *,
-    encoding_label,
-    n_cities,
-    avg_total,
-    avg_local,
-    avg_weights,
-):
-    global_records.append(
-        {"encoding": encoding_label, "n_cities": n_cities, "total_influence": avg_total}
-    )
-    for i, val in enumerate(avg_local):
-        local_records.append(
-            {
-                "encoding": encoding_label,
-                "n_cities": n_cities,
-                "qubit_index": i,
-                "local_influence": val,
-            }
         )
-    if avg_weights is not None:
-        for d, val in enumerate(avg_weights):
-            spectral_records.append(
-                {
-                    "encoding": encoding_label,
-                    "n_cities": n_cities,
-                    "degree": d,
-                    "weight": val,
-                }
-            )
+    if not frames:
+        return pl.DataFrame(schema=INFLUENCE_SCHEMA)
+    return pl.concat(frames)
+
+
+def summarize_influence(df: pl.DataFrame) -> pl.DataFrame:
+    """
+    Mean over instances per (n_cities, encoding) of an influence frame:
+    total influence (exact, estimated) and total influence / variance
+    (scale-free: comparable across instances and sizes), with the number of
+    qubits and of instances.
+    """
+    return (
+        df.with_columns(
+            qubits=pl.col("local_influence_estimated").list.len(),
+            # null when Var[f] = 0 (constant on every sampled bitstring)
+            ratio_exact=pl.when(pl.col("variance_exact") > 0).then(
+                pl.col("total_influence_exact") / pl.col("variance_exact")
+            ),
+            ratio_estimated=pl.when(pl.col("variance_estimated") > 0).then(
+                pl.col("total_influence_estimated") / pl.col("variance_estimated")
+            ),
+        )
+        .group_by("n_cities", "encoding")
+        .agg(
+            pl.col("qubits").first(),
+            pl.col("instance_id").n_unique().alias("instances"),
+            pl.col("total_influence_exact").mean().alias("I_exact"),
+            pl.col("total_influence_estimated").mean().alias("I_est"),
+            pl.col("estimate_half_width").mean().alias("I_est_hw95"),
+            pl.col("ratio_exact").mean().alias("I/Var_exact"),
+            pl.col("ratio_estimated").mean().alias("I/Var_est"),
+        )
+        .sort("n_cities", "encoding")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +235,7 @@ def _append_records(
 
 
 def compute_instance_influence(
-    ctx, encodings: dict[str, object], max_memory_mb=1024
+    ctx, encodings: dict[str, object], max_memory_mb=1024, max_exact_qubits=None
 ) -> pl.DataFrame:
     """
     Experiment computation: exact + estimated influence and spectral
@@ -324,11 +261,13 @@ def compute_instance_influence(
     Monte-Carlo estimator, so only the exact ones are stored.
 
     Args:
-        ctx:        ComputationContext (uses ctx.instances), or directly a
-                   list of WorkItem for standalone use.
+        ctx:        ComputationContext (uses ctx.instances), a
+                   {instance_id: problem} mapping, or a list of WorkItem.
         encodings:  mapping of encoding label -> encoding instance to
                    analyze on every instance (independent of whichever
                    encoding the instance itself was generated with).
+        max_memory_mb, max_exact_qubits: above either limit the exact
+                   columns are null; the estimate is always computed.
 
     Returns:
         Polars DataFrame with columns: instance_id, n_cities, encoding,
@@ -340,6 +279,8 @@ def compute_instance_influence(
     """
     if hasattr(ctx, "instances"):
         seen_instances = ctx.instances
+    elif isinstance(ctx, dict):
+        seen_instances = ctx
     else:
         seen_instances = {}
         for item in ctx:
@@ -350,15 +291,25 @@ def compute_instance_influence(
         n_cities = instance.n_cities
         for encoding_label, encoding in encodings.items():
             total_inf, local_inf, weights, variance = None, None, None, None
-            try:
-                local_inf, weights, total_inf, variance = compute_total_influence(
-                    encoding, n_cities, instance, max_memory_mb
-                )
-            except MemoryError:
-                num_qubits = encoding.num_qubits(n_cities)
+            num_qubits = encoding.num_qubits(n_cities)
+            if max_exact_qubits is not None and num_qubits > max_exact_qubits:
                 warnings.warn(
-                    f"MemoryError ignored for {encoding_label} with {n_cities} cities {num_qubits} qubits). Exact values will be set to null."
+                    f"Exact influence skipped for {encoding_label} at n={n_cities} "
+                    f"({num_qubits} qubits > {max_exact_qubits}): estimate only.",
+                    stacklevel=2,
                 )
+            else:
+                try:
+                    local_inf, weights, total_inf, variance = compute_total_influence(
+                        encoding, n_cities, instance, max_memory_mb
+                    )
+                except MemoryError:
+                    warnings.warn(
+                        f"Exact influence skipped for {encoding_label} at n={n_cities} "
+                        f"({num_qubits} qubits: transform over max_memory_mb="
+                        f"{max_memory_mb}): estimate only.",
+                        stacklevel=2,
+                    )
             # Seeded by (instance, encoding): a pair computed on several
             # shards gives identical rows (dropped by read_merged_influence).
             local_inf_est, total_inf_est, half_width, variance_est = estimate_total_influence(

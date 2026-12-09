@@ -21,11 +21,20 @@ params:
   rounds: 201
   tol: 0.01
   patience: 50
-  encodings: [miller]
+  encodings: [miller96, miller94]
   baseline_encodings: []
 output: { dir: results, format: parquet, level: compact }
 slurm:
-  time: {14: "2:00:00", 17: "3:00:00", 21: "4:00:00", 24: "5:00:00", 26: "6:00:00", 29: "10:00:00", 42: "19:00:00"}
+  time:
+    {
+      14: "2:00:00",
+      17: "3:00:00",
+      21: "4:00:00",
+      24: "5:00:00",
+      26: "6:00:00",
+      29: "10:00:00",
+      42: "19:00:00",
+    }
   cpus: 1
   mem: 4G
   shards: items

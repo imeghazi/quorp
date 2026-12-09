@@ -110,9 +110,36 @@ class TSPEncoding(ABC):
         return cls.create(n_cities)
 
     @staticmethod
-    def available() -> list[str]:
-        """Names accepted by from_name()."""
-        return sorted(TSPEncoding._registry)
+    def available(include_aliases: bool = False) -> list[str]:
+        """Encoding names (from_name() also accepts their aliases, e.g.
+        "graytrotter" for "gray_trotter", listed with include_aliases)."""
+        if include_aliases:
+            return sorted(TSPEncoding._registry)
+        return sorted({cls.name for cls in TSPEncoding._registry.values()})
+
+    @staticmethod
+    def resolve_names(names) -> list[str]:
+        """
+        Canonical encoding names of `names`, in order, without duplicates:
+        aliases are replaced by their encoding's name, and "all" by every
+        encoding (available()).
+
+        Raises:
+            ValueError: unknown name; the message lists the available ones.
+        """
+        if isinstance(names, str):
+            names = [names]
+        resolved = []
+        for name in names:
+            if name == "all":
+                resolved += TSPEncoding.available()
+            elif name in TSPEncoding._registry:
+                resolved.append(TSPEncoding._registry[name].name)
+            else:
+                raise ValueError(
+                    f"Unknown TSP encoding {name!r}. Available: {TSPEncoding.available()} or 'all'."
+                )
+        return list(dict.fromkeys(resolved))
 
     @abstractmethod
     def num_qubits(self, n_cities: int) -> int:

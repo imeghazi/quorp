@@ -4,9 +4,9 @@ name: miller_variants_fvqe
 builder: tsp_fvqe_encodings
 runner: numpy
 grid:
-  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+  size: [4, 6, 8, 10, 12, 14, 16]
 params:
-  instances: 30
+  instances: 10
   runs: 1
   run_seed: 0
   optimum: null

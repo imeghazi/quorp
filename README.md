@@ -62,7 +62,9 @@ Common options: `--size`/`--seed` or `--file` (+ `--opt-file`), `--runner`, `--o
 
 The code is in `src/quantum_or_problems/solvers/` (one module per solver: its options, then problem → runner → algorithm → run). To try something no solver offers (another ansatz, optimizer, initial parameters), copy a solver module. Add a solver: a module with `DESCRIPTION`, `add_args(parser)` and `run(args)`, listed in `SOLVERS` (`solvers/__init__.py`).
 
-Other scripts: `scripts/analysis_influence.py`, `scripts/bench_cheeger.py`, `scripts/compute_random_optima.py`, `scripts/measure_decode_cost.py`, `scripts/estimate_campaign_cost.py`.
+Influence of the encodings outside an experiment: `qor analyse influence --sizes 4 5 6 --encodings lehmer miller [--out influence.parquet]` (exact + estimated influence per instance, needs the `influence` extra; `qor analyse influence --help`).
+
+Other scripts: `scripts/bench_cheeger.py`, `scripts/compute_random_optima.py`, `scripts/measure_decode_cost.py`, `scripts/estimate_campaign_cost.py`.
 
 ## Running experiments
 

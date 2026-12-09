@@ -10,6 +10,7 @@ experiments described by YAML specs.
     qor run    results/<tag>/<folder>/<folder>.yaml         # re-run a past experiment (its manifest)
     qor list                                                # solvers, builders (+ defaults), computations
     qor show   experiments/tsp_ifvqe.yaml [--set ...]       # resolved points
+    qor analyse influence --sizes 4 5 6 --encodings lehmer miller   # influence of encodings
 """
 
 import argparse
@@ -131,6 +132,46 @@ def _missing_shards(exp_dir: str) -> str:
     return "; ".join(parts)
 
 
+def cmd_analyse_influence(args) -> int:
+    from quantum_or_lib.io import write_frame
+    from quantum_or_lib.io.format import infer_format
+
+    from quantum_or_problems.analysis.influence import (
+        INFLUENCE_NESTED_COLUMNS,
+        run_influence_study,
+        summarize_influence,
+    )
+    from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+
+    if not args.sizes and not args.file:
+        print("qor analyse influence: give --sizes and/or --file.", file=sys.stderr)
+        return 2
+    try:
+        encodings = TSPEncoding.resolve_names(args.encodings)
+    except ValueError as exc:
+        print(f"qor analyse influence: {exc}", file=sys.stderr)
+        return 2
+    df = run_influence_study(
+        encodings,
+        sizes=args.sizes or [],
+        n_instances=args.instances,
+        base_seed=args.seed,
+        files=args.file or [],
+        max_memory_mb=args.max_memory_mb,
+        max_qubits=args.max_qubits,
+    )
+    import polars as pl
+
+    with pl.Config(tbl_rows=-1, tbl_cols=-1, float_precision=4, tbl_hide_dataframe_shape=True,
+                   tbl_width_chars=200):
+        print(summarize_influence(df))
+    if args.out:
+        os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+        write_frame(df, args.out, infer_format(args.out), nested_columns=INFLUENCE_NESTED_COLUMNS)
+        print(f"{df.height} rows (instance x encoding) written to {args.out}")
+    return 0
+
+
 def cmd_list(args) -> int:
     from quantum_or_problems.experiments import BUILDERS, COMPUTATIONS, builder_defaults
     from quantum_or_problems.experiments.runners import RUNNER_NAMES
@@ -202,6 +243,40 @@ def main(argv=None) -> int:
     p.add_argument("dirs", nargs="+")
     p.add_argument("--delete-shards", action="store_true")
     p.set_defaults(fn=cmd_merge)
+
+    p = sub.add_parser("analyse", aliases=["analyze"], help="Standalone analyses (outside experiments).")
+    analyses = p.add_subparsers(dest="analysis", required=True)
+    from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+
+    p = analyses.add_parser(
+        "influence",
+        help="Fourier influence of TSP encodings on random instances / files.",
+        description="Exact (fast Walsh-Hadamard, when 2^q fits in --max-memory-mb) and "
+        "Monte-Carlo total/local influence, variance and spectral weights of each "
+        "encoding's cost function, per instance. Prints the mean per size and encoding; "
+        "--out writes one row per (instance, encoding), same columns as the experiment "
+        "computation `influence` (read it with analysis.influence.read_influence). "
+        "Needs the `influence` extra (pyfwht).",
+    )
+    p.add_argument("--sizes", type=int, nargs="+", metavar="N",
+                   help="Numbers of cities of the random instances.")
+    p.add_argument("--file", nargs="+", help="TSPLIB (.tsp) / JSON instance files.")
+    p.add_argument("--encodings", nargs="+", default=["lehmer", "miller", "truncated_group"],
+                   metavar="ENC",
+                   help=f"Encodings, or `all` (default: lehmer miller truncated_group; "
+                   f"available: {', '.join(TSPEncoding.available())}).")
+    p.add_argument("--instances", type=int, default=25,
+                   help="Random instances per size (default: 25).")
+    p.add_argument("--seed", type=int, default=0,
+                   help="Seed of the first random instance (as in experiment specs).")
+    p.add_argument("--max-memory-mb", type=int, default=1024,
+                   help="Exact values only when the 2^q transform fits (default: 1024); "
+                   "the estimate is always computed.")
+    p.add_argument("--max-qubits", type=int, default=24,
+                   help="Exact values only up to this many qubits (default: 24: 2^q cost "
+                   "evaluations); above, estimate only.")
+    p.add_argument("--out", help="Output file (.parquet, .json or .csv); default: print only.")
+    p.set_defaults(fn=cmd_analyse_influence)
 
     p = sub.add_parser("list", help="List builders, computations and runners.")
     p.set_defaults(fn=cmd_list)

@@ -19,7 +19,7 @@ params:
   classical: [two_opt, grasp, pbil]
   grasp_alpha: 1
   max_cost_evals: 2000000000
-  pbil_encodings: [miller]
+  pbil_encodings: [miller96, miller94]
   pbil_iters: 100000
   pbil_shots: 200
 output: { dir: results, format: parquet, level: compact }

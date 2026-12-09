@@ -15,14 +15,22 @@ params:
   patience: 50
   inners: [fvqe]
   recenters: [two_opt_best, random_permutation]
-  encodings: [miller]
+  encodings: [miller96, miller94]
 
 computations:
   influence: { max_memory_mb: 2048 }
 output: { dir: results, format: parquet, level: compact }
 slurm:
-  time: {4: "1:00:00", 14: "1:00:00", 20: "2:00:00", 26: "3:00:00", 28: "4:00:00", 30: "6:00:00"}
+  time:
+    {
+      4: "1:00:00",
+      14: "1:00:00",
+      20: "2:00:00",
+      26: "3:00:00",
+      28: "4:00:00",
+      30: "6:00:00",
+    }
   cpus: 1
   mem: 4G
-  shards: items             # one task per (instance, algorithm, seed)
+  shards: items # one task per (instance, algorithm, seed)
   max_concurrent: 50

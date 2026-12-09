@@ -10,9 +10,9 @@ name: miller_variants_ifvqe
 builder: tsp_iterative
 runner: numpy
 grid:
-  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+  size: [4, 6, 8, 10, 12, 14, 16]
 params:
-  instances: 30
+  instances: 10
   runs: 1
   run_seed: 0
   optimum: null
@@ -25,13 +25,14 @@ params:
   recenters: [two_opt_best]
   encodings: [miller, miller96, miller94, truncated_group]
 
-computations:
-  influence: { max_memory_mb: 2048 }   # per (instance, encoding): exact when 2^q fits, else estimated
+#computations:
+#  influence: { max_memory_mb: 2048 } # per (instance, encoding): exact when 2^q fits, else estimated
 output: { dir: results, format: parquet, level: compact }
 slurm:
   # block1_ifvqe_encodings' table (covers truncated_group, the slowest of the four)
-  time: {6: "1:00:00", 10: "2:00:00", 12: "3:00:00", 14: "6:00:00", 16: "7:00:00", 22: "8:00:00", 24: "11:00:00", 26: "17:00:00", 28: "11:00:00", 30: "17:00:00"}
+  time:
+    { 6: "1:00:00", 10: "2:00:00", 12: "3:00:00", 14: "6:00:00", 16: "7:00:00" }
   cpus: 1
   mem: 4G
-  shards: items             # one task per (instance, algorithm, seed)
+  shards: items # one task per (instance, algorithm, seed)
   max_concurrent: 50
