@@ -129,3 +129,44 @@ def test_qmf_finds_the_optimum_on_the_sparse_numpy_runner():
             assert p.is_feasible(result.final_best_bitstring, None)
             found += result.final_best_cost == 8
     assert found >= 4  # Durr-Hoyer finds the minimum with high probability
+
+
+def _ilp_instances():
+    """Random, tight-window (often infeasible) and independent-cost instances."""
+    yield default_instance()
+    for n in range(1, 6):
+        for seed in range(4):
+            p = CVRPTWProblem.random(n, seed=seed)
+            yield p
+            rng = np.random.default_rng(seed + 1000)
+            tw = [(a, a + int(rng.integers(0, 2))) for a, _ in p.time_windows]
+            yield CVRPTWProblem(p.travel_time, p.demands, tw, p.capacity, instance_id=f"tight{n}_{seed}")
+            rng = np.random.default_rng(seed + 2000)
+            cost = rng.integers(0, 6, size=(n + 1, n + 1))
+            travel = rng.integers(0, 3, size=(n + 1, n + 1))  # zero travel times / demands too
+            np.fill_diagonal(cost, 0)
+            np.fill_diagonal(travel, 0)
+            yield CVRPTWProblem(travel, rng.integers(0, 3, size=n).tolist(), p.time_windows, 3,
+                                cost_matrix=cost, instance_id=f"cost{n}_{seed}")
+
+
+def test_ilp_agrees_with_enumeration():
+    """The arc ILP (independent of the encoding) and solve_exactly find the same optimum."""
+    pytest.importorskip("pyomo.environ")
+    pytest.importorskip("highspy")
+    import contextlib
+    import io
+
+    n_infeasible = 0
+    for problem in _ilp_instances():
+        exact = problem.solve_exactly()
+        with contextlib.redirect_stdout(io.StringIO()):
+            res = problem.solve_ilp()
+        assert res["cost"] == exact["cost"], (problem.instance_id, res["status"], exact)
+        if res["solution"] is None:
+            assert res["status"] == "Infeasible"
+            n_infeasible += 1
+        else:
+            assert abs(res["objective"] - res["cost"]) < 1e-6
+            assert problem._valid_routes(res["solution"]) and not problem.route_violations(res["solution"])
+    assert n_infeasible > 0  # the infeasible path is exercised

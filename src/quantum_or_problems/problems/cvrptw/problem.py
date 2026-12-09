@@ -52,6 +52,7 @@ from quantum_or_lib.arithmetic.adders import apply_add, apply_cadd
 from quantum_or_lib.arithmetic.comparators import apply_leq
 from quantum_or_lib.constraints.alldiff import apply_all_diff
 from quantum_or_lib.core.circuit import QCircuit
+from quantum_or_lib.core.mixins.ilp import ILPMixin
 from quantum_or_lib.core.mixins.qmf import QMFMixin
 from quantum_or_lib.core.problem import QuantumOptimizationProblem
 from quantum_or_lib.primitives.encodings import encode, mark_basis_state, unmark_basis_state
@@ -64,7 +65,7 @@ def _bits(value: int) -> int:
     return max(1, int(value).bit_length())
 
 
-class CVRPTWProblem(QuantumOptimizationProblem, QMFMixin):
+class CVRPTWProblem(QuantumOptimizationProblem, QMFMixin, ILPMixin):
     """
     CVRP-TW instance with its Grover oracle.
 
@@ -524,6 +525,89 @@ class CVRPTWProblem(QuantumOptimizationProblem, QMFMixin):
             "cost": best_cost,
             "bitstring": None if best is None else self.encode_solution(best),
         }
+
+    # ------------------------------------------------------------------
+    # ILPMixin: an independent formulation, to cross-check solve_exactly
+    # ------------------------------------------------------------------
+
+    def get_ilp_model(self):
+        """
+        Two-index arc formulation (written from the instance, not from the
+        qubit encoding nor route_violations):
+
+            min  sum c_ij x_ij
+            s.t. sum_i x_ij = 1, sum_j x_ij = 1      every customer j / i
+                 sum_j x_0j = sum_i x_i0              (any number of vehicles)
+                 p_j >= p_i + 1 - n (1 - x_ij)        MTZ order: no subtour
+                 q_j >= q_i + d_j - Q (1 - x_ij),     d_j <= q_j <= Q   (load)
+                 s_j >= s_i + T_ij - M_ij (1 - x_ij), a_j <= s_j <= b_j (time)
+                 s_j >= T_0j x_0j                     (vehicles leave at 0)
+
+        for customers i != j. s_j is the start of service; waiting is
+        allowed, so a feasible s exists iff the earliest schedule
+        max(a_j, arrival) meets every b_j, the rule of the oracle.
+        """
+        pyo = require("pyomo.environ", "ilp", feature="CVRPTWProblem.get_ilp_model")
+        n, T, c = self.n_customers, self.travel_time, self.cost_matrix
+        Q, d, tw = self.capacity, self.demands, self.time_windows
+        nodes = range(n + 1)
+        cust = range(1, n + 1)
+        arcs = [(i, j) for i in nodes for j in nodes if i != j]
+        pairs = [(i, j) for i in cust for j in cust if i != j]
+
+        m = pyo.ConcreteModel("CVRPTW")
+        m.x = pyo.Var(arcs, domain=pyo.Binary)
+        m.p = pyo.Var(cust, bounds=(1, n))
+        m.q = pyo.Var(cust, bounds=lambda _, i: (d[i - 1], Q))
+        m.s = pyo.Var(cust, bounds=lambda _, i: tw[i - 1])
+        m.objective = pyo.Objective(expr=sum(int(c[i, j]) * m.x[i, j] for i, j in arcs), sense=pyo.minimize)
+        m.cons = pyo.ConstraintList()
+        for j in cust:
+            m.cons.add(sum(m.x[i, j] for i in nodes if i != j) == 1)
+            m.cons.add(sum(m.x[j, k] for k in nodes if k != j) == 1)
+            m.cons.add(m.s[j] >= int(T[0, j]) * m.x[0, j])
+        m.cons.add(sum(m.x[0, j] for j in cust) == sum(m.x[i, 0] for i in cust))
+        for i, j in pairs:
+            m.cons.add(m.p[j] >= m.p[i] + 1 - n * (1 - m.x[i, j]))
+            m.cons.add(m.q[j] >= m.q[i] + d[j - 1] - Q * (1 - m.x[i, j]))
+            big_m = max(0, tw[i - 1][1] + int(T[i, j]) - tw[j - 1][0])
+            m.cons.add(m.s[j] >= m.s[i] + int(T[i, j]) - big_m * (1 - m.x[i, j]))
+        return m
+
+    def decode_ilp_solution(self, variables: dict):
+        """Arc values {"x_i_j": value} -> tuple of routes (None if no solution)."""
+        n = self.n_customers
+        succ = {}
+        for i in range(n + 1):
+            for j in range(n + 1):
+                v = variables.get(f"x_{i}_{j}") if i != j else None
+                if v is not None and round(v) == 1:
+                    succ.setdefault(i, []).append(j)
+        if not succ:
+            return None
+        routes = []
+        for first in sorted(succ.get(0, [])):
+            route, node = [], first
+            while node != 0 and len(route) <= n:
+                route.append(node)
+                node = succ[node][0]
+            routes.append(tuple(route))
+        return tuple(routes)
+
+    def solve_ilp(self, solver=None, output_level=None, **kwargs) -> dict:
+        """
+        ILPMixin.solve_ilp (default: HiGHS through Pyomo), returning also
+        {"solution": routes, "cost": cost}: the routes' exact cost, inf if
+        the instance is infeasible.
+        """
+        from quantum_or_lib.core.output import OutputLevel
+
+        result = super().solve_ilp(solver=solver, output_level=output_level or OutputLevel.COMPACT, **kwargs)
+        feasible = result["status"] == "Optimal"
+        result["solution"] = result["decoded"] if feasible else None
+        # exact (integer) cost of the routes, free of the solver's float noise
+        result["cost"] = self.cost(result["solution"]) if feasible else float("inf")
+        return result
 
     def draw_solution(self, solution, filepath: str = "./img/cvrptw_solution.png", optimal_solution=None):
         """Draw the routes (one colour per route); the optimum dashed if given."""

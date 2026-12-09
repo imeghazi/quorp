@@ -2,7 +2,8 @@
 quantum_or_problems/solvers/cvrptw.py
 
 Capacitated Vehicle Routing with Time Windows by Quantum Minimum Finding
-(Durr-Hoyer Grover search), compared with the optimum (--optimum exact).
+(Durr-Hoyer Grover search), compared with the optimum: --optimum exact
+(enumeration) or --optimum ilp (arc formulation, HiGHS through Pyomo).
 
 The default instance is the historical 3-customer one (capacity 4, demands
 2, 1, 2, windows [0,2], [1,3], [2,3]): 8 decision qubits, 83 qubits in all.
@@ -13,6 +14,7 @@ Aer MPS works too but takes far longer (long-range gates, bond dimension
 up to 2^8). --size N --seed S builds a random instance.
 
     qor solve cvrptw --optimum exact                # default instance, numpy (sparse)
+    qor solve cvrptw --size 4 --seed 1 --optimum ilp
     qor solve cvrptw --optimum exact --draw img/cvrptw.png
     qor solve cvrptw --size 4 --seed 1 --shots 200
 """

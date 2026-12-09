@@ -2632,7 +2632,7 @@ wheels = [
 [[package]]
 name = "quantum-or-lib"
 version = "0.1.0"
-source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev#939aa1f8aa604620c896d1794b68f406bc4a41ff" }
+source = { git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git#2eb0a80ef8ff3507df35835a594b320d2382bf49" }
 dependencies = [
     { name = "numpy" },
     { name = "polars" },
@@ -2790,7 +2790,7 @@ requires-dist = [
     { name = "python-dotenv" },
     { name = "python-tsp", marker = "extra == 'tsp'" },
     { name = "pyyaml" },
-    { name = "quantum-or-lib", git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git?rev=dev" },
+    { name = "quantum-or-lib", git = "https://gite.lirmm.fr/quantum/quantum-or-lib.git" },
     { name = "quantum-or-lib", extras = ["all"], marker = "extra == 'all'" },
     { name = "quantum-or-lib", extras = ["all-optimizers"], marker = "extra == 'all-optimizers'" },
     { name = "quantum-or-lib", extras = ["bayesian"], marker = "extra == 'bayesian'" },
