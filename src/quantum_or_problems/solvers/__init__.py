@@ -9,6 +9,7 @@ behind `qor solve <solver>`.
     qor solve tsp-ifvqe --size 8 --rounds 5
     qor solve tsp-qaoa  --size 4 --p 2
     qor solve vc        --path 4 --runner numpy
+    qor solve cvrptw    --optimum exact
 
 Each solver module has DESCRIPTION, add_args(parser) and run(args). Add a
 solver: write such a module and list it in SOLVERS. Its modules import
@@ -25,6 +26,7 @@ SOLVERS = {
     "tsp-ifvqe": "tsp_ifvqe",
     "tsp-qaoa": "tsp_qaoa",
     "vc": "vc",
+    "cvrptw": "cvrptw",
 }
 
 
