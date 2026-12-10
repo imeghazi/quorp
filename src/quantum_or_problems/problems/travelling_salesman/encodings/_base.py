@@ -71,6 +71,15 @@ class TSPEncoding(ABC):
     #: About 1 KB per entry at 50 cities.
     decode_cache_size: int = 100_000
 
+    #: Decoding modes the encoding supports. "classical": the encoding's
+    #: qubits are measured and decoded by decode(). "quantum": the decoding
+    #: is a circuit appended to the ansatz and what is measured is already
+    #: the tour (see Miller94Encoding). Chosen by from_name(..., decoding=).
+    decodings: tuple[str, ...] = ("classical",)
+    #: The decoding mode of this instance (one of `decodings`). Set it before
+    #: the first decode (the decode cache does not depend on it).
+    decoding: str = "classical"
+
     _registry: dict[str, type["TSPEncoding"]] = {}
 
     def __init_subclass__(cls, **kwargs):
@@ -94,25 +103,90 @@ class TSPEncoding(ABC):
         return cls()
 
     @staticmethod
-    def from_name(name: str, n_cities: int) -> "TSPEncoding":
+    def from_name(name: str, n_cities: int, decoding: str | None = None) -> "TSPEncoding":
         """
         Encoding registered under `name` (e.g. "miller"), built for n_cities.
 
+        Args:
+            name:     encoding name or alias, optionally with its decoding
+                      mode after a colon ("miller94:quantum").
+            n_cities: number of cities.
+            decoding: decoding mode (see `decodings`); overrides the one in
+                      `name`. Default: "classical".
+
         Raises:
-            ValueError: unknown name; the message lists the available ones.
+            ValueError: unknown name (the message lists the available ones),
+                        or a decoding mode the encoding does not support.
         """
+        name, _, in_name = name.partition(":")
+        decoding = decoding or in_name or "classical"
         try:
             cls = TSPEncoding._registry[name]
         except KeyError:
             raise ValueError(
                 f"Unknown TSP encoding {name!r}. Available: {TSPEncoding.available()}"
             ) from None
-        return cls.create(n_cities)
+        if decoding not in cls.decodings:
+            raise ValueError(
+                f"TSP encoding {cls.name!r} supports the decodings {list(cls.decodings)}, "
+                f"not {decoding!r}."
+            )
+        encoding = cls.create(n_cities)
+        encoding.decoding = decoding
+        return encoding
+
+    @property
+    def label(self) -> str:
+        """`name`, with the decoding mode when not classical ("miller94:quantum"):
+        from_name(label) builds the same encoding."""
+        return self.name if self.decoding == "classical" else f"{self.name}:{self.decoding}"
+
+    def num_measured_qubits(self, n_cities: int) -> int:
+        """
+        Qubits measured, the first ones of the circuit: what decode() and
+        decode_batch() read. Default: all of them (num_qubits).
+        """
+        return self.num_qubits(n_cities)
+
+    def cost_hamiltonian(self, distance_matrix, num_qubits: int) -> list | None:
+        """
+        The tour cost as [(coef, pauli_str)] on the measured qubits (strings
+        of length num_qubits), when the encoding has one; None otherwise
+        (the cost is computed classically from the decoded tours).
+        """
+        return None
 
     @staticmethod
-    def available() -> list[str]:
-        """Names accepted by from_name()."""
-        return sorted(TSPEncoding._registry)
+    def available(include_aliases: bool = False) -> list[str]:
+        """Encoding names (from_name() also accepts their aliases, e.g.
+        "graytrotter" for "gray_trotter", listed with include_aliases)."""
+        if include_aliases:
+            return sorted(TSPEncoding._registry)
+        return sorted({cls.name for cls in TSPEncoding._registry.values()})
+
+    @staticmethod
+    def resolve_names(names) -> list[str]:
+        """
+        Canonical encoding names of `names`, in order, without duplicates:
+        aliases are replaced by their encoding's name, and "all" by every
+        encoding (available()).
+
+        Raises:
+            ValueError: unknown name; the message lists the available ones.
+        """
+        if isinstance(names, str):
+            names = [names]
+        resolved = []
+        for name in names:
+            if name == "all":
+                resolved += TSPEncoding.available()
+            elif name in TSPEncoding._registry:
+                resolved.append(TSPEncoding._registry[name].name)
+            else:
+                raise ValueError(
+                    f"Unknown TSP encoding {name!r}. Available: {TSPEncoding.available()} or 'all'."
+                )
+        return list(dict.fromkeys(resolved))
 
     @abstractmethod
     def num_qubits(self, n_cities: int) -> int:
@@ -152,7 +226,7 @@ class TSPEncoding(ABC):
         compiled kernel (kernels/<encoding>.py, numba, extra "fast").
 
         Args:
-            bits:     (B, num_qubits) uint8 array, bits[:, j] = bitstring[j]
+            bits:     (B, num_measured_qubits) uint8 array, bits[:, j] = bitstring[j]
                       (qubit j, the most significant bit first, as in the
                       measured strings).
             n_cities: number of cities.
@@ -164,9 +238,9 @@ class TSPEncoding(ABC):
             one then (see TSPProblem.costs_from_bits).
 
         Raises:
-            ValueError: bits not of shape (B, num_qubits(n_cities)).
+            ValueError: bits not of shape (B, num_measured_qubits(n_cities)).
         """
-        expected = self.num_qubits(n_cities)
+        expected = self.num_measured_qubits(n_cities)
         if bits.ndim != 2 or bits.shape[1] != expected:
             raise ValueError(
                 f"{self.name} for N={n_cities} expects (B, {expected}) bits, got {tuple(bits.shape)}."

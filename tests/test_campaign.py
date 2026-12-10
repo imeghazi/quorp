@@ -282,20 +282,25 @@ def test_builders_labels_and_ifvqe_config_id():
 
 
 def test_vqe_builder_is_a_single_plain_sampled_vqe_run():
-    from quantum_or_lib.algorithms import SampledVQE
+    from quantum_or_lib.algorithms import VQE
 
     algos = build("tsp_vqe", dict(size=6, iters=7, shots=50, lr=0.3, optimizers=["parameter_shift", "cobyla"],
                                   encodings=["miller", "lehmer"]))["algorithms"]
     assert [a.name for a in algos] == [
-        "SampledVQE-parameter_shift-miller", "SampledVQE-parameter_shift-lehmer",
-        "SampledVQE-cobyla-miller", "SampledVQE-cobyla-lehmer",
+        "VQE-parameter_shift-miller", "VQE-parameter_shift-lehmer",
+        "VQE-cobyla-miller", "VQE-cobyla-lehmer",
     ]
-    assert all(a.cls is SampledVQE for a in algos)
+    assert all(a.cls is VQE and a.init_kwargs["estimation"] == "sampling" for a in algos)
     reprs = [a.init_kwargs["optimizer"].config_repr() for a in algos]
     assert "lr=0.3" in reprs[0] and "ParameterShift" in reprs[0] and "COBYLA" in reprs[2]
     assert algos[0].run_kwargs == {"p": 1, "max_eval": 7, "num_shots": 50, "tol": 0.01, "patience": 50}
     with pytest.raises(SpecError):
         build("tsp_vqe", dict(size=6, optimizers=["adam"]))
+    exact = build("tsp_vqe", dict(size=5, estimation="exact", encodings=["miller94:quantum"]))["algorithms"]
+    assert [a.name for a in exact] == ["VQE-exact-parameter_shift-miller94:quantum"]
+    assert exact[0].init_kwargs["estimation"] == "exact"
+    with pytest.raises(SpecError):
+        build("tsp_vqe", dict(size=6, estimation="analytic"))
 
 
 def test_slurm_items_time_table_and_concurrency():
@@ -359,5 +364,5 @@ def test_qor_solve_tsp_vqe(optimizer, capsys):
     main("tsp-vqe", ["--size", "6", "--encoding", "miller", "--optimizer", optimizer,
                      "--iters", "3", "--shots", "20", "--output", "silent"])
     out = capsys.readouterr().out
-    assert f"=== SampledVQE-{optimizer}-miller on random_n6_seed0" in out
+    assert f"=== VQE-{optimizer}-miller on random_n6_seed0" in out
     assert "Gap" in out

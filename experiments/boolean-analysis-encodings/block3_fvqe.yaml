@@ -14,6 +14,6 @@ params:
   shots: 200
   tol: 0.01
   patience: 50
-  encodings: [miller]
+  encodings: [miller96, miller94]
 output: { dir: results, format: parquet, level: compact }
 slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

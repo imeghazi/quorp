@@ -15,7 +15,7 @@ campaign spec is expanded to bound each of its tasks:
                                 of the last rounds of a 200-round run over its
                                 first rounds (>= 1); overhead: the rest of a
                                 pilot run's time (compilation, 2-opt search)
-    SampledVQE (plain VQE)      max_eval x s/iter(fvqe | cvar_vqe, encoding, m)
+    VQE (plain, sampled)        max_eval x s/iter(fvqe | cvar_vqe, encoding, m)
                                 x drift + overhead: parameter_shift samples
                                 what an FVQE iteration does (2 x params + 1
                                 points), cobyla what a CVaR-VQE one does (1)
@@ -168,7 +168,7 @@ def task_bound(config, size, fits) -> float | None:
         if f is None:
             return None
         return run["n_rounds"] * run["max_eval"] * f(size) * fits["drift"] + fits["overhead"]
-    if cls == "SampledVQE":  # an iteration costs an FVQE one (parameter shift) or a CVaR-VQE one (COBYLA)
+    if cls == "VQE":  # an iteration costs an FVQE one (parameter shift) or a CVaR-VQE one (COBYLA)
         like = "cvar_vqe" if tags.get("optimizer") == "cobyla" else "fvqe"
         f = fits.get(("inner_iter", (like, tags.get("encoding"))))
         return None if f is None else run["max_eval"] * f(size) * fits["drift"] + fits["overhead"]

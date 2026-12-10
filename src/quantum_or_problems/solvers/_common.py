@@ -30,6 +30,13 @@ def add_instance_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--opt-file", help="Known optimal solution of --file (e.g. TSPLIB .opt.tour).")
 
 
+def add_decoding_arg(parser: argparse.ArgumentParser) -> None:
+    """--decoding: classical (decode the measured qubits) or quantum (decode in the circuit)."""
+    parser.add_argument("--decoding", default="classical", choices=["classical", "quantum"],
+                        help="quantum: decode in the circuit and measure the tour "
+                             "(encodings that support it, e.g. miller94).")
+
+
 def add_run_args(parser: argparse.ArgumentParser, runner: str = "numpy") -> None:
     """--runner, --max-memory-mb, --output, --optimum, --save, --draw."""
     parser.add_argument("--runner", default=runner, choices=RUNNER_NAMES)

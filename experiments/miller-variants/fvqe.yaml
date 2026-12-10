@@ -1,0 +1,17 @@
+# Same four encodings with plain FVQE (no 2-opt rounds): the encoding alone shapes the search, so
+# collisions (miller) and locality (miller94: one swap per bit flip) show directly in the gap.
+name: miller_variants_fvqe
+builder: tsp_fvqe_encodings
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16]
+params:
+  instances: 10
+  runs: 1
+  run_seed: 0
+  optimum: null
+  iters: 1000
+  shots: 200
+  encodings: [miller, miller96, miller94, truncated_group]
+output: { dir: results, format: parquet, level: compact }
+slurm: { time: "1:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

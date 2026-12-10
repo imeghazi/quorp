@@ -7,7 +7,7 @@ TSP experiment builders and computations, referenced by name from YAML specs
 
 from itertools import product
 
-from quantum_or_lib.algorithms import FVQE, QAOA, SampledVQE
+from quantum_or_lib.algorithms import FVQE, QAOA, VQE
 from quantum_or_lib.experiments import AlgorithmConfig, MetricsConfig, sweep
 
 from quantum_or_problems.experiments.registry import (
@@ -35,11 +35,13 @@ DEFAULT_METRICS = dict(
 
 def make_encodings(names: list[str] | str, n_cities: int) -> dict:
     """
-    {encoding.name: encoding} for spec names (see TSPEncoding.available()).
+    {encoding.label: encoding} for spec names (see TSPEncoding.available()),
+    a name optionally followed by its decoding mode ("miller94:quantum").
 
-    Keyed by the encoding's canonical name (spec alias "graytrotter" gives
-    "gray_trotter"), so algorithm labels ("FVQE-gray_trotter") match
-    encoding.name everywhere, e.g. in the locality analysis.
+    Keyed by the encoding's canonical label (spec alias "graytrotter" gives
+    "gray_trotter"; the name alone for classical decoding), so algorithm
+    labels ("FVQE-gray_trotter") match it everywhere, e.g. in the locality
+    analysis.
     """
     if isinstance(names, str):  # `--set encodings=lehmer`
         names = [names]
@@ -47,7 +49,7 @@ def make_encodings(names: list[str] | str, n_cities: int) -> dict:
         encodings = [TSPEncoding.from_name(name, n_cities) for name in names]
     except ValueError as exc:
         raise SpecError(str(exc)) from None
-    return {enc.name: enc for enc in encodings}
+    return {enc.label: enc for enc in encodings}
 
 
 def _wrap_with(encoding):
@@ -332,7 +334,7 @@ VQE_OPTIMIZERS = ("parameter_shift", "cobyla")
 
 def vqe_optimizer(name: str, lr: float = 0.1):
     """
-    Optimizer of SampledVQE by name (tsp_vqe specs and qor solve tsp-vqe):
+    Optimizer of VQE by name (tsp_vqe specs and qor solve tsp-vqe):
         parameter_shift  gradient descent with parameter-shift gradients, step lr
         cobyla           COBYLA with the relative plateau check (lr unused)
     """
@@ -363,15 +365,19 @@ def vqe_optimizer(name: str, lr: float = 0.1):
         "patience": 50,
         "min_iterations": 0,
         "plateau": "energy",
+        "estimation": "sampling",
     },
 )
 def build_vqe(p) -> dict:
     """
-    Plain sampling-based VQE on TSP (SampledVQE): one run of the ansatz
-    optimisation, no 2-opt round; one config per optimizer x encoding.
+    Plain VQE on TSP: one run of the ansatz optimisation, no 2-opt round;
+    one config per optimizer x encoding.
 
-    The energy at theta is the mean cost of the sampled tours (the VQE
-    energy estimated from shots). Optimizers:
+    The energy at theta is the mean cost of the sampled tours (estimation:
+    sampling, the default) or the exact expectation value of the encoding's
+    cost Hamiltonian (estimation: exact; e.g. miller94:quantum, whose HOBO
+    is its cost Hamiltonian; the config name then starts with VQE-exact).
+    Optimizers:
         parameter_shift  gradient descent, theta <- theta - lr x grad E, the
                          gradient by the parameter-shift rule (2 x params
                          shifted points per iteration, sampled together)
@@ -380,8 +386,11 @@ def build_vqe(p) -> dict:
     params: size/seed/instances or file, runs, iters (max optimizer
             iterations), shots, encodings, p_layers, optimizers, lr (of
             parameter_shift), tol, patience, min_iterations, plateau
-            (energy|best)
+            (energy|best), estimation (sampling|exact)
     """
+    estimation = p.get("estimation", "sampling")
+    if estimation not in VQE.estimations:
+        raise SpecError(f"estimation must be among {list(VQE.estimations)}, got {estimation!r}.")
     encodings = make_encodings(p["encodings"], _n_cities(p))
     run_kwargs = {
         "p": p["p_layers"],
@@ -394,10 +403,11 @@ def build_vqe(p) -> dict:
     }
     algorithms = [
         AlgorithmConfig(
-            cls=SampledVQE,
+            cls=VQE,
             problem_wrapper=_wrap_with(encoding),
-            tags={"optimizer": name, "encoding": enc_name},
-            init_kwargs={"optimizer": vqe_optimizer(name, p["lr"])},
+            tags={**({"estimation": "exact"} if estimation == "exact" else {}),
+                  "optimizer": name, "encoding": enc_name},
+            init_kwargs={"optimizer": vqe_optimizer(name, p["lr"]), "estimation": estimation},
             run_kwargs={k: v for k, v in run_kwargs.items() if v is not None},
         )
         for name in _as_list(p["optimizers"])

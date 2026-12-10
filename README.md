@@ -36,7 +36,7 @@ quantum-or-problems/
 
 ## Implemented Problems
 
-- **TSP**: encodings `OneHot`, `OneHotFixed` (city 0 fixed, (n-1)² qubits), `Lehmer`, `Miller`, `GrayTrotter`, `Group`, `TruncatedGroup`, `RandomTSP`; algorithms FVQE, CVaR-VQE, the Iterative framework (below; IterativeFVQE = FVQE + 2-opt rounds), QAOA (one-hot with X mixer, or constraint-preserving QAOA-XY), and the classical baselines TwoOptDescent, GRASP and PBIL. Random instances are generated from fixed seeds, so every algorithm/encoding is compared on the same instances.
+- **TSP**: encodings `OneHot`, `OneHotFixed` (city 0 fixed, (n-1)² qubits), `Lehmer`, `Miller` (original implementation, not one-to-one; kept for existing results), `Miller96` (`miller96`: the 1996 construction corrected to be one-to-one), `Miller94` (`miller94`: 1994 Theorem 6a, one-to-one, every bit flip exchanges exactly two cities, ~½ n log₂ n qubits), `GrayTrotter`, `Group`, `TruncatedGroup`, `RandomTSP`; algorithms FVQE, CVaR-VQE, the Iterative framework (below; IterativeFVQE = FVQE + 2-opt rounds), QAOA (one-hot with X mixer, or constraint-preserving QAOA-XY), and the classical baselines TwoOptDescent, GRASP and PBIL. Random instances are generated from fixed seeds, so every algorithm/encoding is compared on the same instances.
 - **Iterative framework** (`algorithms/iterative.py`): rounds of an *inner* algorithm (`fvqe`, `vqe`, `cvar_vqe`, `pbil`) alternated with a *recentering* move (`two_opt_best`, `two_opt_sample`, `two_opt_random`, `random_permutation`: restart around a uniformly random tour) composed into the decoding. IterativeFVQE is `Iterative(inner="fvqe")` (same labels and config_ids as before). Loop detection: every run records the hash of the tour each move was made for (`extra.round_base_tours`, `n_revisits`, `first_cycle_round`); opt-in `tabu: true` never recenters on a tour already used, `cycle_limit: C` stops once one is revisited C times.
 - **Vertex Cover** (Quantum Minimum Finding): `qor solve vc`.
 - **CVRP-TW** (capacitated vehicle routing with time windows, Quantum Minimum Finding): `qor solve cvrptw`. Customers in a sequence (ceil(log2 n) qubits each) plus one "back to the depot first" flag per position; the oracle checks range, all-different, capacity, time windows and cost < threshold with reversible arithmetic, then uncomputes (`problems/cvrptw/`). Runs on the numpy runner (its sparse statevector is auto-detected: 3 customers, 83 qubits, in about a second). Needs the lib's `cvrptw-grover` branch (abstract MCX, `QCircuit.inverse`, sparse statevector). **Cheeger cut**: `scripts/bench_cheeger.py`.
@@ -62,7 +62,9 @@ Common options: `--size`/`--seed` or `--file` (+ `--opt-file`), `--runner`, `--o
 
 The code is in `src/quantum_or_problems/solvers/` (one module per solver: its options, then problem → runner → algorithm → run). To try something no solver offers (another ansatz, optimizer, initial parameters), copy a solver module. Add a solver: a module with `DESCRIPTION`, `add_args(parser)` and `run(args)`, listed in `SOLVERS` (`solvers/__init__.py`).
 
-Other scripts: `scripts/analysis_influence.py`, `scripts/bench_cheeger.py`, `scripts/compute_random_optima.py`, `scripts/measure_decode_cost.py`, `scripts/estimate_campaign_cost.py`.
+Influence of the encodings outside an experiment: `qor analyse influence --sizes 4 5 6 --encodings lehmer miller [--out influence.parquet]` (exact + estimated influence per instance, needs the `influence` extra; `qor analyse influence --help`).
+
+Other scripts: `scripts/bench_cheeger.py`, `scripts/compute_random_optima.py`, `scripts/measure_decode_cost.py`, `scripts/estimate_campaign_cost.py`.
 
 ## Running experiments
 

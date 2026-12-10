@@ -14,7 +14,8 @@ against decode in tests/test_batch_decode.py. The encodings call it from
 their _decode_batch (TSPEncoding.decode_batch); the extra arguments are
 the encoding's own tables.
 
-    miller.py, lehmer.py, gray_trotter.py, random.py, truncated_group.py,
+    miller.py, miller94.py, miller96.py, lehmer.py, gray_trotter.py,
+    random.py, truncated_group.py,
     group.py     one per encoding (one-hot has none)
     tour_costs.py   lengths of many tours (TSPProblem)
     _bigint.py      big integers as int64 arrays of 16-bit limbs (ranks
