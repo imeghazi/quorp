@@ -109,8 +109,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         """
         TSP cost Hamiltonian as (coefficient, pauli_str) list, when the
         encoding has one (encoding.cost_hamiltonian, e.g. the HOBO of
-        miller94 decoded in the circuit). Sampling algorithms (FVQE,
-        SampledVQE) cost the decoded tours classically instead.
+        miller94 decoded in the circuit), used by VQE(estimation="exact").
+        Sampling algorithms (VQE by default, FVQE, CVaR-VQE) cost the
+        decoded tours classically instead.
 
         Returns:
             The encoding's cost Hamiltonian, else an empty list.

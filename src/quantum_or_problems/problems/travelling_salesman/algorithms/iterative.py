@@ -44,7 +44,7 @@ import hashlib
 import time
 
 import numpy as np
-from quantum_or_lib.algorithms import CVaRVQE, FVQE, SampledVQE
+from quantum_or_lib.algorithms import VQE, CVaRVQE, FVQE
 from quantum_or_lib.algorithms._result import OptimizationResult
 from quantum_or_lib.core.output import OutputLevel
 
@@ -57,7 +57,7 @@ from quantum_or_problems.problems.travelling_salesman.algorithms.local_search.tw
     reversal_move,
 )
 
-INNER = {"fvqe": FVQE, "vqe": SampledVQE, "cvar_vqe": CVaRVQE, "pbil": PBIL}
+INNER = {"fvqe": FVQE, "vqe": VQE, "cvar_vqe": CVaRVQE, "pbil": PBIL}
 
 
 def _pair_of(move: np.ndarray) -> tuple[int, int]:

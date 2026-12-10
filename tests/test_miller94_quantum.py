@@ -148,3 +148,22 @@ def test_decoding_modes():
         TSPEncoding.from_name("miller96", 5, decoding="quantum")
     with pytest.raises(ValueError):
         TSPProblem.load(size=5, seed=0, encoding="lehmer", decoding="quantum")
+
+
+def test_exact_vqe_on_the_hobo():
+    """VQE(estimation="exact") on quantum miller94: the energy is <HOBO>,
+    the mean tour cost under the ansatz, as with sampling (many shots)."""
+    from quantum_or_lib.algorithms import VQE
+    from quantum_or_lib.algorithms.optimizers.fixed_parameters import FixedParameters
+    from quantum_or_lib.algorithms.optimizers.gradients.parameter_shift import ParameterShift
+    from quantum_or_lib.core.output import OutputLevel
+
+    q = TSPProblem.load(size=5, seed=0, encoding="miller94:quantum")
+    theta = np.random.default_rng(3).uniform(0, np.pi, len(q.get_initial_params(1)))
+    energies = {}
+    for estimation in ("exact", "sampling"):
+        algo = VQE(q, NumpyFastRunner(), FixedParameters(ParameterShift()), estimation=estimation)
+        res = algo.run(p=1, max_eval=1, num_shots=20_000, initial_params=theta, output_level=OutputLevel.SILENT)
+        energies[estimation] = algo.evaluate(theta).cost
+        assert q.decode(res.final_best_bitstring) is not None
+    assert energies["sampling"] == pytest.approx(energies["exact"], rel=0.01)
