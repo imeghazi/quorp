@@ -1,7 +1,7 @@
 """
 miller94 with quantum decoding (Miller94Encoding, decoding="quantum":
 decoder_circuit in the ansatz) and the HOBO cost of a binary position
-register (hobo.py): the decoder reproduces decode on every bitstring, the
+register (encodings/_position_register.py): the decoder reproduces decode on every bitstring, the
 HOBO equals the tour cost, and the full-quantum circuit gives the same
 outcome distribution and mean energy as measuring the miller94 qubits and
 decoding them classically.
@@ -15,7 +15,7 @@ from quantum_or_lib.runners import NumpyFastRunner
 from quantum_or_lib.runners._hamiltonian import expectation_from_counts
 
 from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.hobo import (
+from quantum_or_problems.problems.travelling_salesman.encodings._position_register import (
     hobo_energies,
     hobo_pauli,
     hobo_terms,

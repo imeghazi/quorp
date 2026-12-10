@@ -1,5 +1,9 @@
 """
-tsp_problem/hobo.py
+tsp_problem/encodings/_position_register.py
+
+Internal helpers of the binary position register, the measured output of
+encodings decoded in the circuit (Miller94Encoding, decoding="quantum"):
+reading the tour from it, and its cost Hamiltonian.
 
 TSP cost as a HOBO (higher-order binary optimisation) Hamiltonian over a
 binary position register: register c (w = ceil(log2 n) qubits, most

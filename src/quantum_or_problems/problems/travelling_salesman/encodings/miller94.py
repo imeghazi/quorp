@@ -38,7 +38,7 @@ Two decoding modes (TSPEncoding.from_name("miller94", n, decoding=...)):
         w = ceil(log2 n) qubits, register c = position of city c), the
         measured qubits; then the D miller94 qubits, where the ansatz acts
         (D * p parameters, as classically). The cost Hamiltonian is the HOBO
-        of hobo.py (equal to the tour cost on these registers).
+        of _position_register.py (equal to the tour cost on these registers).
 
         The outcome distribution, and so the mean energy, is the same as
         with classical decoding: this costs n*w extra qubits and w*D CSWAPs,
@@ -55,7 +55,7 @@ import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 from quantum_or_lib.core.circuit import QCircuit
 
-from ..hobo import hobo_pauli, positions_to_tour, register_width
+from ._position_register import hobo_pauli, positions_to_tour, register_width
 from ..kernels import miller94 as kernel
 from ._base import TSPEncoding
 
@@ -186,7 +186,7 @@ class Miller94Encoding(TSPEncoding):
         Reversible decoder U |pos = 0>|x> = |pos(x)>|x> (out of place).
 
         Qubits: register "pos" first, n_cities registers of
-        w = ceil(log2 n) qubits (hobo.register_width), register c on
+        w = ceil(log2 n) qubits (_position_register.register_width), register c on
         [c*w, (c+1)*w) holding the position of city c in decode(x), most
         significant bit first; then register "x", the num_bits(n) encoding
         qubits, kept unchanged.
@@ -233,7 +233,7 @@ class Miller94Encoding(TSPEncoding):
         qc.append(self.decoder_circuit(n), list(range(R + D)))
 
     def cost_hamiltonian(self, distance_matrix, num_qubits: int) -> list | None:
-        """Quantum decoding: the HOBO of hobo.py on the position registers
+        """Quantum decoding: the HOBO of _position_register.py on the position registers
         (identity on the miller94 qubits). Classical: None."""
         if not self.quantum:
             return None
