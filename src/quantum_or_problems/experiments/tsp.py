@@ -35,11 +35,13 @@ DEFAULT_METRICS = dict(
 
 def make_encodings(names: list[str] | str, n_cities: int) -> dict:
     """
-    {encoding.name: encoding} for spec names (see TSPEncoding.available()).
+    {encoding.label: encoding} for spec names (see TSPEncoding.available()),
+    a name optionally followed by its decoding mode ("miller94:quantum").
 
-    Keyed by the encoding's canonical name (spec alias "graytrotter" gives
-    "gray_trotter"), so algorithm labels ("FVQE-gray_trotter") match
-    encoding.name everywhere, e.g. in the locality analysis.
+    Keyed by the encoding's canonical label (spec alias "graytrotter" gives
+    "gray_trotter"; the name alone for classical decoding), so algorithm
+    labels ("FVQE-gray_trotter") match it everywhere, e.g. in the locality
+    analysis.
     """
     if isinstance(names, str):  # `--set encodings=lehmer`
         names = [names]
@@ -47,7 +49,7 @@ def make_encodings(names: list[str] | str, n_cities: int) -> dict:
         encodings = [TSPEncoding.from_name(name, n_cities) for name in names]
     except ValueError as exc:
         raise SpecError(str(exc)) from None
-    return {enc.name: enc for enc in encodings}
+    return {enc.label: enc for enc in encodings}
 
 
 def _wrap_with(encoding):

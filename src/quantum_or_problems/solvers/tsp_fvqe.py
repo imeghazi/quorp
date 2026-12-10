@@ -16,6 +16,7 @@ from quantum_or_lib.core.output import OutputLevel
 from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
 from quantum_or_problems.solvers._common import (
+    add_decoding_arg,
     add_instance_args,
     add_run_args,
     optimum,
@@ -30,6 +31,7 @@ def add_args(parser):
     add_instance_args(parser)
     add_run_args(parser)
     parser.add_argument("--encoding", default="lehmer", choices=TSPEncoding.available())
+    add_decoding_arg(parser)
     parser.add_argument("--iters", type=int, default=100, help="Max FVQE iterations.")
     parser.add_argument("--shots", type=int, default=100, help="Shots per circuit.")
     parser.add_argument("--p", type=int, default=1, help="Ansatz layers.")
@@ -39,10 +41,11 @@ def run(args):
     level = OutputLevel(args.output)
 
     problem = TSPProblem.load(
-        size=args.size, seed=args.seed, file=args.file, opt_file=args.opt_file, encoding=args.encoding
+        size=args.size, seed=args.seed, file=args.file, opt_file=args.opt_file, encoding=args.encoding,
+        decoding=args.decoding,
     )
     print(f"{problem.instance_id}: {problem.n_cities} cities, "
-          f"{problem.encoding.name} encoding, {problem.num_qubits} qubits")
+          f"{problem.encoding.label} encoding, {problem.num_qubits} qubits")
 
     exact = optimum(problem, args)
 
@@ -55,4 +58,4 @@ def run(args):
     )
 
     tour = problem.decode(result.final_best_bitstring)
-    report(problem, f"FVQE-{problem.encoding.name}", result, tour, exact, args)
+    report(problem, f"FVQE-{problem.encoding.label}", result, tour, exact, args)

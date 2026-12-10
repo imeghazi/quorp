@@ -23,6 +23,29 @@ T_b exchanging two fixed cities (relabelling, applied in bit order). Hence:
       two depends on the other bits);
     - as a quantum circuit, each qubit controls one fixed SWAP of two city
       registers (tour stored as each city's position).
+
+Two decoding modes (TSPEncoding.from_name("miller94", n, decoding=...)):
+
+    classical (default): the D = num_bits(n) qubits are measured and
+        decoded by decode() (or the numba kernel).
+    quantum: the decoding is done in the circuit,
+
+        |0>_pos |0>_x --ansatz on x--> sum_x psi(x) |0>_pos |x>
+                      --decoder_circuit--> sum_x psi(x) |pos(x)> |x>
+                      --measure pos--> registers -> tour
+
+        Qubits: the binary position register first (n registers of
+        w = ceil(log2 n) qubits, register c = position of city c), the
+        measured qubits; then the D miller94 qubits, where the ansatz acts
+        (D * p parameters, as classically). The cost Hamiltonian is the HOBO
+        of hobo.py (equal to the tour cost on these registers).
+
+        The outcome distribution, and so the mean energy, is the same as
+        with classical decoding: this costs n*w extra qubits and w*D CSWAPs,
+        and gives the circuit an explicit permutation register and cost
+        Hamiltonian. Simulation holds 2^D amplitudes (sparse statevector, in
+        the lib's main branch): practical up to about 10 cities (D = 15).
+        With a dense statevector (2^(n*w + D) amplitudes), about 6 cities.
 """
 
 import math
@@ -32,6 +55,7 @@ import numpy as np
 from quantum_or_lib.ansatzes.ry_brickwork import ry_brickwork_ansatz
 from quantum_or_lib.core.circuit import QCircuit
 
+from ..hobo import hobo_pauli, positions_to_tour, register_width
 from ..kernels import miller94 as kernel
 from ._base import TSPEncoding
 
@@ -64,6 +88,22 @@ def transpositions(n: int) -> tuple[tuple[int, int], ...]:
     return pairs
 
 
+def register_qubits(n: int) -> int:
+    """n * w: the position registers of quantum decoding."""
+    return n * register_width(n)
+
+
+@lru_cache(maxsize=None)
+def _cities_of_quantum_width(num_qubits: int) -> int:
+    """n with register_qubits(n) + num_bits(n) == num_qubits (strictly increasing in n)."""
+    n = 1
+    while register_qubits(n) + num_bits(n) < num_qubits:
+        n += 1
+    if register_qubits(n) + num_bits(n) != num_qubits:
+        raise ValueError(f"no number of cities uses {num_qubits} qubits with quantum miller94 decoding")
+    return n
+
+
 @lru_cache(maxsize=None)
 def _kernel_table(n: int) -> np.ndarray:
     return np.array(transpositions(n), dtype=np.int64).reshape(-1, 2)
@@ -72,16 +112,43 @@ def _kernel_table(n: int) -> np.ndarray:
 class Miller94Encoding(TSPEncoding):
     """
     Miller et al. (1994) Theorem 6a encoding: one-to-one, every bit flip
-    exchanges exactly two cities. See the module docstring.
+    exchanges exactly two cities. Decoded classically or in the circuit
+    (decoding = "quantum"). See the module docstring.
     """
 
     name = "miller94"
+    decodings = ("classical", "quantum")
+
+    @property
+    def quantum(self) -> bool:
+        return self.decoding == "quantum"
 
     def num_qubits(self, n_cities: int) -> int:
+        """D = num_bits(n); quantum decoding: n*w position qubits + D."""
+        if self.quantum:
+            return register_qubits(n_cities) + num_bits(n_cities)
         return num_bits(n_cities)
 
-    def decode(self, bitstring: str, n_cities: int) -> list:
-        """Tour (0-indexed) = the transpositions of the set bits, in bit order."""
+    def num_measured_qubits(self, n_cities: int) -> int:
+        """D; quantum decoding: the n*w position qubits only."""
+        return register_qubits(n_cities) if self.quantum else num_bits(n_cities)
+
+    def decode(self, bitstring: str, n_cities: int) -> list | None:
+        """
+        Tour (0-indexed) = the transpositions of the set bits, in bit order.
+        Quantum decoding: the tour read from the measured position registers
+        (the first n*w characters), None if they are not a permutation.
+        """
+        if self.quantum:
+            R = register_qubits(n_cities)
+            if len(bitstring) < R:
+                raise ValueError(f"miller94 (quantum) for N={n_cities} expects {R} bits, got {len(bitstring)}.")
+            bits = np.frombuffer(bitstring[:R].encode("ascii"), dtype=np.uint8)[None, :] - ord("0")
+            tours = positions_to_tour(bits, n_cities)
+            return None if tours is None else [int(c) for c in tours[0]]
+        return self._decode_classical(bitstring, n_cities)
+
+    def _decode_classical(self, bitstring: str, n_cities: int) -> list:
         pairs = transpositions(n_cities)
         if len(bitstring) != len(pairs):
             raise ValueError(
@@ -98,7 +165,9 @@ class Miller94Encoding(TSPEncoding):
 
     def encode(self, tour, n_cities: int) -> str:
         """
-        The bitstring decoding to `tour` (0-indexed), the inverse of decode.
+        The bitstring decoding to `tour` (0-indexed), the inverse of decode:
+        the miller94 bits; quantum decoding: the measured position registers
+        (position of each city, w bits, most significant first).
 
         Raises:
             ValueError: `tour` is not in the image (2^k of the n! tours).
@@ -106,6 +175,10 @@ class Miller94Encoding(TSPEncoding):
         bits = _encode(tuple(int(c) for c in tour), tuple(range(n_cities)))
         if bits is None:
             raise ValueError(f"tour {list(tour)} is not reachable by miller94 for N={n_cities}")
+        if self.quantum:
+            w = register_width(n_cities)
+            position = {int(c): p for p, c in enumerate(tour)}
+            return "".join(format(position[c], f"0{w}b") for c in range(n_cities))
         return bits
 
     def decoder_circuit(self, n_cities: int) -> QCircuit:
@@ -124,8 +197,6 @@ class Miller94Encoding(TSPEncoding):
         Swapping two cities' positions is exactly the relabelling decode
         applies, so the registers end as the inverse of decode(x).
         """
-        from ..hobo import register_width
-
         w = register_width(n_cities)
         qc = QCircuit(name=f"Miller94Decoder-{n_cities}")
         pos = qc.add_register("pos", n_cities * w)
@@ -140,13 +211,37 @@ class Miller94Encoding(TSPEncoding):
         return qc
 
     def _decode_batch(self, bits, n_cities: int):
+        if self.quantum:
+            # None (row-by-row decode) when a row is not a permutation
+            return positions_to_tour(bits, n_cities)
         return kernel.decode(bits, n_cities, _kernel_table(n_cities))
 
     def ansatz(self, qc, theta: np.ndarray, num_qubits: int, p: int) -> None:
-        ry_brickwork_ansatz(qc, theta, num_qubits, p)
+        """
+        RY brickwork on the num_qubits qubits. Quantum decoding: the
+        brickwork on the D miller94 qubits (after the registers), then
+        decoder_circuit on every qubit.
+        """
+        if not self.quantum:
+            ry_brickwork_ansatz(qc, theta, num_qubits, p)
+            return
+        n = _cities_of_quantum_width(num_qubits)
+        R, D = register_qubits(n), num_bits(n)
+        sub = QCircuit(D, name="Miller94Ansatz")
+        ry_brickwork_ansatz(sub, theta, D, p)
+        qc.append(sub, list(range(R, R + D)))
+        qc.append(self.decoder_circuit(n), list(range(R + D)))
+
+    def cost_hamiltonian(self, distance_matrix, num_qubits: int) -> list | None:
+        """Quantum decoding: the HOBO of hobo.py on the position registers
+        (identity on the miller94 qubits). Classical: None."""
+        if not self.quantum:
+            return None
+        return hobo_pauli(distance_matrix, num_qubits=num_qubits)
 
     def initial_params(self, n_cities: int, p: int) -> np.ndarray:
-        return np.full(self.num_qubits(n_cities) * p, math.pi / 2)
+        """pi/2 for each of the D * p parameters (both decodings)."""
+        return np.full(num_bits(n_cities) * p, math.pi / 2)
 
 
 def _encode(tour: tuple, cities: tuple):

@@ -75,7 +75,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             raise ValueError(f"TSP requires at least 3 cities, got {n}.")
 
         encoding = encoding or OneHotEncoding()
-        super().__init__(name=f"TSP-{encoding.name}", instance_id=instance_id)
+        super().__init__(name=f"TSP-{encoding.label}", instance_id=instance_id)
         self.distance_matrix = distance_matrix
         self.n_cities = n
         self.encoding = encoding
@@ -95,7 +95,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
     @property
     def num_decision_qubits(self) -> int:
-        return self.num_qubits  # all qubits are decision qubits for FVQE
+        # The measured qubits: all of them, except for an encoding decoded in
+        # the circuit (only its output, e.g. miller94's position registers).
+        return self.encoding.num_measured_qubits(self.n_cities)
 
     def get_ancillas(self) -> list:
         return []
@@ -105,13 +107,15 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
     def get_hamiltonian(self) -> list:
         """
-        TSP cost Hamiltonian as (coefficient, pauli_str) list.
-        Not used directly by FVQE (cost computed classically from counts),
-        but required by the mixin interface.
+        TSP cost Hamiltonian as (coefficient, pauli_str) list, when the
+        encoding has one (encoding.cost_hamiltonian, e.g. the HOBO of
+        miller94 decoded in the circuit). Sampling algorithms (FVQE,
+        SampledVQE) cost the decoded tours classically instead.
 
-        Returns empty list — FVQE uses cost_fn instead.
+        Returns:
+            The encoding's cost Hamiltonian, else an empty list.
         """
-        return []
+        return self.encoding.cost_hamiltonian(self.distance_matrix, self.num_qubits) or []
 
     def get_filter_order(self) -> int:
         return 1
@@ -347,7 +351,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
     def costs_from_bits(self, bits: np.ndarray) -> np.ndarray:
         """
-        costs() of bitstrings given as a (B, num_qubits) uint8 bit array:
+        costs() of bitstrings given as a (B, >= num_decision_qubits) uint8 bit array:
         the same values, decoded in one vectorized call when the encoding
         has decode_batch (else row by row through costs()). Overrides
         FVQEMixin.costs_from_bits, through which FVQE costs the outcomes
@@ -359,7 +363,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Returns:
             Array of B costs.
         """
-        bits = np.ascontiguousarray(bits, dtype=np.uint8)
+        # Rows may hold a clbit per qubit: only the first num_decision_qubits
+        # are measured (all but the circuit-decoded encodings' work qubits).
+        bits = np.ascontiguousarray(np.asarray(bits)[:, : self.num_decision_qubits], dtype=np.uint8)
         if len(bits) == 0:
             return np.zeros(0)
         # decode() replaced on this instance (e.g. by Iterative) without a
@@ -570,6 +576,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         file: str | None = None,
         encoding: TSPEncoding | str | None = None,
         opt_file: str | None = None,
+        decoding: str | None = None,
     ) -> "TSPProblem":
         """
         One instance: random (`size` cities, `seed`) or read from `file`.
@@ -586,6 +593,8 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
             opt_file: TSPLIB tour file (.opt.tour) with the known optimal
                       tour of `file`; stored as `known_optimum` (nothing is
                       computed).
+            decoding: decoding mode of an encoding given by name
+                      ("classical" or "quantum", see TSPEncoding.decodings).
 
         Raises:
             ValueError: if not exactly one of size / file is given, if
@@ -601,7 +610,9 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         if isinstance(encoding, str):
             from . import encodings  # noqa: F401  (registers every encoding)
 
-            encoding = TSPEncoding.from_name(encoding, n_cities)
+            encoding = TSPEncoding.from_name(encoding, n_cities, decoding)
+        elif decoding not in (None, getattr(encoding, "decoding", "classical")):
+            raise ValueError("decoding is set by from_name: give the encoding by name.")
         if loaded:
             return loaded.with_encoding(encoding)
         return cls.generate_instance(n_cities=size, seed=seed, encoding=encoding)

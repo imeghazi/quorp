@@ -1,10 +1,10 @@
 """
-miller94 decoded in the circuit (encodings/miller94.decoder_circuit,
-quantum_decoded.py) with the HOBO cost of a binary position register
-(hobo.py): the decoder reproduces decode on every bitstring, the HOBO
-equals the tour cost, and the full-quantum circuit gives the same outcome
-distribution and mean energy as measuring the miller94 qubits and decoding
-them classically.
+miller94 with quantum decoding (Miller94Encoding, decoding="quantum":
+decoder_circuit in the ansatz) and the HOBO cost of a binary position
+register (hobo.py): the decoder reproduces decode on every bitstring, the
+HOBO equals the tour cost, and the full-quantum circuit gives the same
+outcome distribution and mean energy as measuring the miller94 qubits and
+decoding them classically.
 """
 
 import itertools
@@ -23,7 +23,6 @@ from quantum_or_problems.problems.travelling_salesman.hobo import (
     register_width,
 )
 from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
-from quantum_or_problems.problems.travelling_salesman.quantum_decoded import QuantumDecodedTSP
 
 # The lib's sparse statevector (lib main >= 2eb0a80; not on lib dev).
 _sparse = pytest.importorskip("quantum_or_lib.runners._sparse")
@@ -86,8 +85,9 @@ def test_hobo_equals_tour_cost(n):
 def test_full_quantum_distribution_equals_classical_decoding():
     n = 6
     base = TSPProblem.load(size=n, seed=1, encoding="miller94")
-    q = QuantumDecodedTSP.from_problem(base)
-    R, D, p = q.register_qubits, q.miller_qubits, 2
+    q = TSPProblem.load(size=n, seed=1, encoding="miller94", decoding="quantum")
+    R, D, p = q.num_decision_qubits, base.num_qubits, 2
+    assert q.num_qubits == R + D
     theta = np.random.default_rng(0).uniform(0, np.pi, D * p)
 
     # full quantum: ansatz + decoder on R + D qubits, distribution of the registers
@@ -117,16 +117,34 @@ def test_full_quantum_distribution_equals_classical_decoding():
 
 
 def test_problem_interface():
-    q = QuantumDecodedTSP.from_problem(TSPProblem.load(size=5, seed=0, encoding="miller94"))
-    assert q.num_decision_qubits == q.register_qubits == 15
-    assert q.num_qubits == 15 + q.miller_qubits
-    assert len(q.get_initial_params(2)) == 2 * q.miller_qubits
-    enc = q.encoding
-    for x in itertools.islice(itertools.product("01", repeat=q.miller_qubits), 8):
-        tour = enc.decode("".join(x), 5)
+    q = TSPProblem.load(size=5, seed=0, encoding="miller94:quantum")
+    classical = TSPProblem.load(size=5, seed=0, encoding="miller94")
+    D = classical.num_qubits
+    assert q.encoding.decoding == "quantum" and q.encoding.label == "miller94:quantum"
+    assert q.num_decision_qubits == 15
+    assert q.num_qubits == 15 + D
+    assert len(q.get_initial_params(2)) == 2 * D
+    assert len(q.get_hamiltonian()) > 1 and classical.get_hamiltonian() == []
+    regs_all = []
+    for x in itertools.islice(itertools.product("01", repeat=D), 8):
+        tour = classical.decode("".join(x))
         w = register_width(5)
         regs = "".join(format(tour.index(c), f"0{w}b") for c in range(5))
+        assert q.encoding.encode(tour, 5) == regs
         assert q.decode(regs) == tour
         assert q.costs([regs])[0] == pytest.approx(q.cost(tour))
+        regs_all.append(regs)
+    bits = np.array([[int(c) for c in r] for r in regs_all], dtype=np.uint8)
+    np.testing.assert_allclose(q.costs_from_bits(bits), q.costs(regs_all))
+    # Counts.bits rows hold one clbit per qubit: the unmeasured ones are ignored
+    wide = np.hstack([bits, np.zeros((len(bits), D), dtype=np.uint8)])
+    np.testing.assert_allclose(q.costs_from_bits(wide), q.costs(regs_all))
+
+
+def test_decoding_modes():
+    assert TSPEncoding.from_name("miller94", 5).decoding == "classical"
+    assert TSPEncoding.from_name("miller94", 5, decoding="quantum").decoding == "quantum"
     with pytest.raises(ValueError):
-        QuantumDecodedTSP.from_problem(TSPProblem.load(size=5, seed=0, encoding="miller96"))
+        TSPEncoding.from_name("miller96", 5, decoding="quantum")
+    with pytest.raises(ValueError):
+        TSPProblem.load(size=5, seed=0, encoding="lehmer", decoding="quantum")
