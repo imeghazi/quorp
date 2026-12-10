@@ -136,9 +136,6 @@ def test_problem_interface():
         regs_all.append(regs)
     bits = np.array([[int(c) for c in r] for r in regs_all], dtype=np.uint8)
     np.testing.assert_allclose(q.costs_from_bits(bits), q.costs(regs_all))
-    # Counts.bits rows hold one clbit per qubit: the unmeasured ones are ignored
-    wide = np.hstack([bits, np.zeros((len(bits), D), dtype=np.uint8)])
-    np.testing.assert_allclose(q.costs_from_bits(wide), q.costs(regs_all))
 
 
 def test_decoding_modes():

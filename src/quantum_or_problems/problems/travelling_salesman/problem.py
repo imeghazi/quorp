@@ -352,7 +352,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
 
     def costs_from_bits(self, bits: np.ndarray) -> np.ndarray:
         """
-        costs() of bitstrings given as a (B, >= num_decision_qubits) uint8 bit array:
+        costs() of bitstrings given as a (B, num_decision_qubits) uint8 bit array:
         the same values, decoded in one vectorized call when the encoding
         has decode_batch (else row by row through costs()). Overrides
         FVQEMixin.costs_from_bits, through which FVQE costs the outcomes
@@ -364,9 +364,7 @@ class TSPProblem(QuantumOptimizationProblem, QAOAMixin, FVQEMixin, ILPMixin):
         Returns:
             Array of B costs.
         """
-        # Rows may hold a clbit per qubit: only the first num_decision_qubits
-        # are measured (all but the circuit-decoded encodings' work qubits).
-        bits = np.ascontiguousarray(np.asarray(bits)[:, : self.num_decision_qubits], dtype=np.uint8)
+        bits = np.ascontiguousarray(bits, dtype=np.uint8)
         if len(bits) == 0:
             return np.zeros(0)
         # decode() replaced on this instance (e.g. by Iterative) without a
