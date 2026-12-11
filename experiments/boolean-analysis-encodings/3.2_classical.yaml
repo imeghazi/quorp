@@ -13,13 +13,18 @@ params:
     - instances/tsplib/bayg29.tsp
     - instances/tsplib/bays29.tsp
     - instances/tsplib/dantzig42.tsp
+    - instances/tsplib/att48.tsp
+    - instances/tsplib/gr48.tsp
+    - instances/tsplib/hk48.tsp
+    - instances/tsplib/eil51.tsp
+    - instances/tsplib/berlin52.tsp
   opt_file: auto
   runs: 5
   run_seed: 0
   classical: [two_opt, grasp, pbil]
   grasp_alpha: 1
   max_cost_evals: 2000000000
-  pbil_encodings: [miller96, miller94]
+  pbil_encodings: [miller96, miller94, group, truncated_group]
   pbil_iters: 100000
   pbil_shots: 200
 output: { dir: results, format: parquet, level: compact }

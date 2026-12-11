@@ -1,5 +1,5 @@
-name: tsplib_final_ifvqe
-builder: tsp_ifvqe_encodings
+name: block1_iterative
+builder: tsp_iterative
 runner: numpy
 params:
   file:
@@ -13,16 +13,25 @@ params:
     - instances/tsplib/bayg29.tsp
     - instances/tsplib/bays29.tsp
     - instances/tsplib/dantzig42.tsp
+    - instances/tsplib/att48.tsp
+    - instances/tsplib/gr48.tsp
+    - instances/tsplib/hk48.tsp
+    - instances/tsplib/eil51.tsp
+    - instances/tsplib/berlin52.tsp
   opt_file: auto
   runs: 5
   run_seed: 0
+  optimum: null
+  rounds: 101
   iters: 1000
   shots: 200
-  rounds: 201
   tol: 0.01
   patience: 50
-  encodings: [miller96, miller94]
-  baseline_encodings: []
+  inners: [fvqe]
+  recenters: [two_opt_best]
+  encodings: [miller94]
+  decoding: [quantum]
+  estimation: sampling
 output: { dir: results, format: parquet, level: compact }
 slurm:
   time:

@@ -1,4 +1,4 @@
-name: block1_ivqe
+name: block2_ivqe
 builder: tsp_iterative
 runner: numpy
 grid:
@@ -16,7 +16,7 @@ params:
   inners: [vqe]
   vqe_optimizers: [parameter_shift]
   vqe_lr: 0.1
-  recenters: [two_opt_best, random_permutation]
+  recenters: [two_opt_best]
   encodings:
     [miller96, miller94, lehmer, gray_trotter, random, group, truncated_group]
 output: { dir: results, format: parquet, level: compact }

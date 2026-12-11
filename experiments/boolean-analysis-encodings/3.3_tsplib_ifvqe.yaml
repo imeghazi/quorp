@@ -1,0 +1,46 @@
+name: tsplib_final_ifvqe
+builder: tsp_ifvqe_encodings
+runner: numpy
+params:
+  file:
+    - instances/tsplib/burma14.tsp
+    - instances/tsplib/ulysses16.tsp
+    - instances/tsplib/gr17.tsp
+    - instances/tsplib/gr21.tsp
+    - instances/tsplib/ulysses22.tsp
+    - instances/tsplib/gr24.tsp
+    - instances/tsplib/fri26.tsp
+    - instances/tsplib/bayg29.tsp
+    - instances/tsplib/bays29.tsp
+    - instances/tsplib/dantzig42.tsp
+    - instances/tsplib/att48.tsp
+    - instances/tsplib/gr48.tsp
+    - instances/tsplib/hk48.tsp
+    - instances/tsplib/eil51.tsp
+    - instances/tsplib/berlin52.tsp
+  opt_file: auto
+  runs: 5
+  run_seed: 0
+  iters: 1000
+  shots: 200
+  rounds: 201
+  tol: 0.01
+  patience: 50
+  encodings: [miller96, miller94, group, truncated_group]
+  baseline_encodings: []
+output: { dir: results, format: parquet, level: compact }
+slurm:
+  time:
+    {
+      14: "2:00:00",
+      17: "3:00:00",
+      21: "4:00:00",
+      24: "5:00:00",
+      26: "6:00:00",
+      29: "10:00:00",
+      42: "19:00:00",
+    }
+  cpus: 1
+  mem: 4G
+  shards: items
+  max_concurrent: 50

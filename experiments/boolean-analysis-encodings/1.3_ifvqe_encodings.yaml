@@ -15,10 +15,10 @@ params:
   patience: 50
   inners: [fvqe]
   recenters: [two_opt_best]
-  encodings: [lehmer, gray_trotter, random, group, truncated_group]
-
-computations:
-  influence: { max_memory_mb: 2048 }
+  encodings: [miller96, miller94, miller, lehmer, gray_trotter, random, group, truncated_group]
+overrides:
+  - when: { encodings: [miller, miller94, miller96] }
+    set: { rencenters: [two_opt_best, two_opt_random, random_permutation] }
 output: { dir: results, format: parquet, level: compact }
 slurm:
 
