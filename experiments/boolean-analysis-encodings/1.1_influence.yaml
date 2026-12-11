@@ -1,0 +1,21 @@
+# Influence only, on the instances of 1.1_vqe.yaml (same sizes, seed 0, 30 instances:
+# same instance ids). An experiment needs at least one run, so the cheapest one
+# (a classical 2-opt descent, milliseconds) stands in; its runs-*.parquet can be ignored.
+# The encodings are given to the computation explicitly (2-opt has no encoding).
+name: block1_influence
+builder: tsp_classical
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 30
+  runs: 1
+  classical: [two_opt]
+computations:
+  influence:
+    encodings: [miller, miller96, miller94, lehmer, gray_trotter, random, group, truncated_group]
+    max_memory_mb: 2048
+output: { dir: results, format: parquet, level: compact }
+# One task per instance (all 8 encodings in it). mem: the exact transform peaks at ~3 x 2^q x 8 B
+# (~6 GB at 28 qubits, the most max_memory_mb: 2048 allows).
+slurm: { time: {10: "0:30:00", 30: "4:00:00"}, cpus: 1, mem: 8G, shards: instances, max_concurrent: 50 }

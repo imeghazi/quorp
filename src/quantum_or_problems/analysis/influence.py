@@ -71,7 +71,10 @@ def compute_total_influence(encoding, n_cities: int, problem, max_memory_mb):
         bits = ((k[:, None] >> shifts) & 1).astype(np.uint8)
         evaluations[start : start + len(k)] = problem.costs_from_bits(bits)
 
-    fourier_coeffs = fwht.fwht(evaluations) / (2**num_qubit)
+    # Explicit CPU backend: AUTO can pick a backend the build has but the
+    # node lacks (GPU / OpenMP on cluster nodes) and then fails with
+    # "fwht_f64_backend: backend not available".
+    fourier_coeffs = fwht.fwht(evaluations, backend=fwht.Backend.CPU) / (2**num_qubit)
     del evaluations
     coef_sq = np.square(fourier_coeffs, out=fourier_coeffs)
 
