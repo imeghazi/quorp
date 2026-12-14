@@ -12,7 +12,8 @@ reproducible and paired with the quantum algorithms on the same seed.
                    gives the cost after each move, so the cost after K moves
                    (e.g. as many as IterativeFVQE made) is read afterwards.
     GRASP          randomized greedy construction + 2-opt descent, restarted
-                   until a cost-evaluation budget is used.
+                   until the known optimum is reached or a cost-evaluation
+                   budget is used.
     PBIL           population-based incremental learning on the bits of the
                    problem's encoding (classical counterpart of FVQE with a
                    product-state ansatz); also usable as Iterative's inner
@@ -119,6 +120,7 @@ class GRASP:
         self,
         max_cost_evals: int = 10_000_000,
         max_restarts: int | None = None,
+        stop_at_optimum: bool = True,
         output_level=OutputLevel.COMPACT,
     ):
         """
@@ -126,6 +128,9 @@ class GRASP:
             max_cost_evals: stop once this many cost evaluations are used
                             (checked between restarts).
             max_restarts:   optional cap on restarts.
+            stop_at_optimum: stop as soon as the best tour reaches the
+                            problem's known_optimum cost (stop_reason
+                            "optimum"); no effect when the optimum is unknown.
 
         Returns:
             OptimizationResult with the best tour; histories.best_cost_history
@@ -138,6 +143,8 @@ class GRASP:
         history, evals_at, restart_costs = [], [], []
         evals = 0
         stop = "max_cost_evals"
+        known = getattr(self.problem, "known_optimum", None) if stop_at_optimum else None
+        target = None if known is None else known["cost"] + 1e-9 * max(1.0, abs(known["cost"]))
         while evals < max_cost_evals:
             if max_restarts is not None and len(history) >= max_restarts:
                 stop = "max_restarts"
@@ -149,6 +156,9 @@ class GRASP:
             restart_costs.append(costs[-1])
             history.append(best)
             evals_at.append(evals)
+            if target is not None and best <= target:
+                stop = "optimum"
+                break
         return _tour_result(
             best_tour,
             best,

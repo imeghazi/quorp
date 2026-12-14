@@ -10,9 +10,29 @@ params:
   optimum: null
   classical: [two_opt, grasp, pbil]
   grasp_alpha: 1
-  max_cost_evals: 1000000000
+  max_cost_evals: 3600000000 # overridden per size below
+  grasp_stop_at_optimum: true
   pbil_encodings: [miller96, miller94]
   pbil_iters: 100000
   pbil_shots: 200
+# GRASP stops at the instance's known optimum, else at a budget = max n_cost_evals_total of IFVQE
+# (miller94 and miller96, all 30 instances) per size, rounded up, from results/20261211-174117
+# (1.3_ifvqe_encodings, same instances and seeds). Truncate GRASP's extra.restart_evals at each
+# paired IFVQE run's own budget in the analysis (per encoding).
+overrides:
+  - { when: { size: 4 }, set: { max_cost_evals: 400000 } }
+  - { when: { size: 6 }, set: { max_cost_evals: 1200000 } }
+  - { when: { size: 8 }, set: { max_cost_evals: 12000000 } }
+  - { when: { size: 10 }, set: { max_cost_evals: 29000000 } }
+  - { when: { size: 12 }, set: { max_cost_evals: 210000000 } }
+  - { when: { size: 14 }, set: { max_cost_evals: 380000000 } }
+  - { when: { size: 16 }, set: { max_cost_evals: 650000000 } }
+  - { when: { size: 18 }, set: { max_cost_evals: 910000000 } }
+  - { when: { size: 20 }, set: { max_cost_evals: 1200000000 } }
+  - { when: { size: 22 }, set: { max_cost_evals: 1500000000 } }
+  - { when: { size: 24 }, set: { max_cost_evals: 2000000000 } }
+  - { when: { size: 26 }, set: { max_cost_evals: 2300000000 } }
+  - { when: { size: 28 }, set: { max_cost_evals: 3100000000 } }
+  - { when: { size: 30 }, set: { max_cost_evals: 3600000000 } }
 output: { dir: results, format: parquet, level: compact }
 slurm: { time: "4:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }

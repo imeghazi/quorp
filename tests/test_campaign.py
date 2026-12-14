@@ -412,3 +412,17 @@ def test_all_experiment_specs_expand():
 
     for path in glob.glob("experiments/**/*.yaml", recursive=True):
         assert expand(load_spec(path)), path
+
+
+def test_grasp_stops_at_the_known_optimum():
+    np.random.seed(0)
+    problem = TSPProblem.load(size=6, seed=0, encoding="miller")
+    assert problem.known_optimum is not None
+    res = GRASP(problem, alpha=1).run(max_cost_evals=10**7, output_level=SILENT)
+    assert res.extra["stop_reason"] == "optimum"
+    assert res.final_best_cost == pytest.approx(problem.known_optimum["cost"])
+    assert res.extra["n_cost_evals_total"] < 10**7
+    np.random.seed(0)
+    full = GRASP(problem, alpha=1).run(max_cost_evals=10**4, stop_at_optimum=False,
+                                       output_level=SILENT)
+    assert full.extra["stop_reason"] == "max_cost_evals"

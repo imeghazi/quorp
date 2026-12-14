@@ -586,6 +586,7 @@ def build_iterative(p) -> dict:
         "classical": ["two_opt", "grasp", "pbil"],
         "grasp_alpha": 0.2,
         "max_cost_evals": 10_000_000,
+        "grasp_stop_at_optimum": True,
         "pbil_encodings": ["miller"],
         "pbil_iters": 1000,
         "pbil_shots": 200,
@@ -600,14 +601,16 @@ def build_classical(p) -> dict:
 
     two_opt: TwoOptDescent from a random tour to the 2-opt local optimum
              (extra.move_costs: cost after each move). Label "TwoOptDescent".
-    grasp:   GRASP until max_cost_evals cost evaluations; grasp_alpha (a
-             list makes one config per value). Labels "GRASP-a0.2".
+    grasp:   GRASP until the instance's known optimum is reached
+             (grasp_stop_at_optimum) or max_cost_evals cost evaluations are
+             used; grasp_alpha (a list makes one config per value). Labels
+             "GRASP-a0.2".
     pbil:    PBIL on the bits of each of pbil_encodings, pbil_iters
              iterations of pbil_shots samples (pbil_tol/pbil_patience:
              FVQE-like plateau stop, null: none). Labels "PBIL-miller".
 
     params: size/seed/instances or file, runs, classical, grasp_alpha,
-            max_cost_evals, pbil_encodings, pbil_iters, pbil_shots,
+            grasp_stop_at_optimum, max_cost_evals, pbil_encodings, pbil_iters, pbil_shots,
             pbil_tol, pbil_patience, pbil_lr, pbil_neg_lr, pbil_mut_p,
             pbil_mut_shift
     """
@@ -631,7 +634,10 @@ def build_classical(p) -> dict:
                 cls=GRASP,
                 tags={"alpha": f"a{a}"},
                 init_kwargs={"alpha": a},
-                run_kwargs={"max_cost_evals": p["max_cost_evals"]},
+                run_kwargs={
+                    "max_cost_evals": p["max_cost_evals"],
+                    "stop_at_optimum": p["grasp_stop_at_optimum"],
+                },
             )
             for a in alphas
         ]
