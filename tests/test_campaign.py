@@ -366,3 +366,49 @@ def test_qor_solve_tsp_vqe(optimizer, capsys):
     out = capsys.readouterr().out
     assert f"=== VQE-{optimizer}-miller on random_n6_seed0" in out
     assert "Gap" in out
+
+
+# ------------------------------------------------------------- spec checks
+
+
+def _spec(**extra):
+    return {"name": "t", "builder": "tsp_iterative", "grid": {"size": [6, 8]},
+            "params": {"encodings": ["miller", "lehmer"]}, **extra}
+
+
+def test_spec_rejects_unknown_params_with_a_suggestion():
+    from quantum_or_problems.cli.spec import expand
+
+    bad = _spec(overrides=[{"when": {"size": 6}, "set": {"rencenters": ["two_opt_random"]}}])
+    with pytest.raises(SpecError, match="did you mean 'recenters'"):
+        expand(bad)
+    with pytest.raises(SpecError, match="rencenters"):
+        expand(_spec(), {"rencenters": ["two_opt_random"]})
+
+
+def test_spec_override_cannot_select_elements_of_a_list_param():
+    from quantum_or_problems.cli.spec import expand
+
+    bad = _spec(overrides=[{"when": {"encodings": ["miller"]},
+                            "set": {"recenters": ["two_opt_random"]}}])
+    with pytest.raises(SpecError, match="list param"):
+        expand(bad)
+
+
+def test_spec_warns_on_an_override_matching_no_point(capsys):
+    from quantum_or_problems.cli.spec import expand
+
+    points = expand(_spec(overrides=[{"when": {"size": 8}, "set": {"iters": 5}},
+                                     {"when": {"size": 99}, "set": {"iters": 7}}]))
+    assert [p["params"]["iters"] for p in points] == [100, 5]
+    err = capsys.readouterr().err
+    assert "size': 99" in err and "size': 8" not in err
+
+
+def test_all_experiment_specs_expand():
+    import glob
+
+    from quantum_or_problems.cli.spec import expand, load_spec
+
+    for path in glob.glob("experiments/**/*.yaml", recursive=True):
+        assert expand(load_spec(path)), path

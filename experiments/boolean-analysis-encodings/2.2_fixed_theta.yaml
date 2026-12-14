@@ -16,7 +16,7 @@ params:
   inners: [fvqe]
   theta: [fixed]
   recenters: [two_opt_best]
-  encodings: [miller96, miller94]
+  encodings: [miller94]
 output: { dir: results, format: parquet, level: compact }
 slurm:
   time:

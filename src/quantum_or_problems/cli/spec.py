@@ -36,8 +36,10 @@ e.g. results/20261204-153012/tsp_ifvqe_FVQE+IterativeFVQE_size8/.
 """
 
 import copy
+import difflib
 import itertools
 import os
+import sys
 
 import yaml
 from quantum_or_lib.io import experiment_label
@@ -133,9 +135,53 @@ def _apply_set(spec: dict, key: str, value) -> None:
     spec.setdefault("params", {})[key] = value
 
 
+def _check_param_names(spec: dict, param_sets: set) -> None:
+    """
+    SpecError for a param the builder does not declare (in params, grid,
+    an override's when / set, or --set): builders read only declared
+    params, so a misspelled one (e.g. `rencenters`) would be silently
+    ignored and the run would use the default.
+    """
+    known = set(builder_defaults(spec["builder"]))
+    where = {}
+    for k in spec.get("params") or {}:
+        where.setdefault(k, "params")
+    for k in spec.get("grid") or {}:
+        where.setdefault(k, "grid")
+    for i, rule in enumerate(spec.get("overrides") or []):
+        for part in ("when", "set"):
+            for k in rule.get(part) or {}:
+                where.setdefault(k, f"overrides[{i}].{part}")
+    for k in param_sets:
+        where.setdefault(k, "--set")
+    unknown = sorted(k for k in where if k not in known)
+    if not unknown:
+        return
+    lines = []
+    for k in unknown:
+        close = difflib.get_close_matches(k, known, n=1)
+        hint = f" (did you mean {close[0]!r}?)" if close else ""
+        lines.append(f"  {k!r} in {where[k]}{hint}")
+    raise SpecError(
+        f"Spec {spec['name']!r}: unknown param(s) for builder {spec['builder']!r}:\n"
+        + "\n".join(lines)
+        + f"\nKnown params: {sorted(known)} (see `qor list`)."
+    )
+
+
 def _matches(when: dict, params: dict) -> bool:
     for k, cond in when.items():
         v = params.get(k)
+        if isinstance(v, list):
+            # An override applies to a whole point; a list param (e.g.
+            # encodings) is only split into algorithm configs later by the
+            # builder, so `when` cannot select one of its elements.
+            raise SpecError(
+                f"Override `when: {{{k}: {cond}}}`: {k!r} is a list param "
+                f"({v}), expanded by the builder after the overrides, so an "
+                "override cannot select some of its values. Use a separate "
+                "spec for those values instead."
+            )
         if isinstance(cond, list):
             if v not in cond:
                 return False
@@ -187,12 +233,17 @@ def expand(spec: dict, sets: dict | None = None) -> list[dict]:
     name_keys = default_name_keys if name_keys is None else list(name_keys)
     split, split_name_keys = builder_split(spec["builder"])
 
-    def resolve(base: dict, fixed: dict) -> dict:
+    _check_param_names(spec, param_sets)
+    overrides = spec.get("overrides") or []
+    matched = [False] * len(overrides)
+
+    def resolve(base: dict, fixed: dict, final: bool = True) -> dict:
         """base + fixed (split values), then overrides, then --set."""
         params = {**copy.deepcopy(base), **fixed}
-        for rule in spec.get("overrides") or []:
+        for i, rule in enumerate(overrides):
             if _matches(rule.get("when", {}), params):
                 params.update(copy.deepcopy(rule.get("set", {})))
+                matched[i] |= final
         for k in param_sets:  # --set beats overrides (but not split values)
             if k not in fixed:
                 params[k] = sets[k]
@@ -211,12 +262,21 @@ def expand(spec: dict, sets: dict | None = None) -> list[dict]:
         user_keys = set(spec.get("params") or {}) | set(grid_keys) | param_sets
         for rule in spec.get("overrides") or []:
             user_keys |= set(rule.get("set") or {})
-        parts = split(resolve(base, {}), user_keys)
+        parts = split(resolve(base, {}, final=False), user_keys)
         if parts is None:
             resolved.append((resolve(base, {}), name_keys))
             continue
         keys = name_keys + [k for k in split_name_keys if k not in name_keys]
         resolved.extend((resolve(base, part), keys) for part in parts)
+
+    # Not an error: --set can narrow the grid past an override (size=[14]).
+    for rule, hit in zip(overrides, matched):
+        if not hit:
+            print(
+                f"Warning: spec {spec['name']!r}: override `when: {rule.get('when')}` "
+                "matches no point; its `set` is never applied.",
+                file=sys.stderr,
+            )
 
     points = []
     for params, name_keys in resolved:

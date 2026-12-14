@@ -1,0 +1,31 @@
+# Recentering ablation for the Miller encodings: the same IFVQE as 1.3_ifvqe_encodings, with the
+# two recenters 1.3 does not run (1.3 covers two_opt_best for every encoding). Same instances and
+# seeds as 1.3, so each run pairs with its two_opt_best run there.
+#   two_opt_random      recenter on a uniformly random 2-opt move (improving or not)
+#   random_permutation  recenter on a uniformly random tour (no 2-opt guidance)
+name: block2_miller_recenters
+builder: tsp_iterative
+runner: numpy
+grid:
+  size: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+params:
+  instances: 30
+  runs: 1
+  run_seed: 0
+  optimum: null
+  rounds: 101
+  iters: 1000
+  shots: 200
+  tol: 0.01
+  patience: 50
+  inners: [fvqe]
+  recenters: [two_opt_random, random_permutation]
+  encodings: [miller94]
+output: { dir: results, format: parquet, level: compact }
+slurm:
+  # 1.3's table; with a weaker recentering the runs may stop earlier, not later
+  time: {6: "1:00:00", 10: "2:00:00", 12: "3:00:00", 14: "6:00:00", 16: "7:00:00", 22: "8:00:00", 24: "11:00:00", 26: "17:00:00", 28: "11:00:00", 30: "17:00:00"}
+  cpus: 1
+  mem: 4G
+  shards: items             # one task per (instance, algorithm, seed)
+  max_concurrent: 50

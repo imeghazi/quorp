@@ -29,9 +29,7 @@ params:
   patience: 50
   inners: [fvqe]
   recenters: [two_opt_best]
-  encodings: [miller94]
-  decoding: [quantum]
-  estimation: sampling
+  encodings: [miller94:quantum]
 output: { dir: results, format: parquet, level: compact }
 slurm:
   time:

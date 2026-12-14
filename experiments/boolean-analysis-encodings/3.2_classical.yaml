@@ -19,13 +19,29 @@ params:
     - instances/tsplib/eil51.tsp
     - instances/tsplib/berlin52.tsp
   opt_file: auto
-  runs: 5
+  runs: 10 # paired (same run seeds) with the 10 IFVQE runs of results/old/20261209-204745
   run_seed: 0
   classical: [two_opt, grasp, pbil]
   grasp_alpha: 1
-  max_cost_evals: 2000000000
+  max_cost_evals: 17500000000 # overridden per size below
   pbil_encodings: [miller96, miller94, group, truncated_group]
   pbil_iters: 100000
   pbil_shots: 200
+# GRASP budget = max n_cost_evals_total of IFVQE (miller94 and miller96, all runs) per size,
+# from results/old/20261209-204745. Truncate GRASP's extra.restart_evals at each paired
+# IFVQE run's own budget in the analysis (per encoding).
+overrides:
+  - { when: { size: 14 }, set: { max_cost_evals: 230000000 } }
+  - { when: { size: 16 }, set: { max_cost_evals: 400000000 } }
+  - { when: { size: 17 }, set: { max_cost_evals: 1400000000 } }
+  - { when: { size: 21 }, set: { max_cost_evals: 2100000000 } }
+  - { when: { size: 22 }, set: { max_cost_evals: 2000000000 } }
+  - { when: { size: 24 }, set: { max_cost_evals: 3100000000 } }
+  - { when: { size: 26 }, set: { max_cost_evals: 3500000000 } }
+  - { when: { size: 29 }, set: { max_cost_evals: 5400000000 } }
+  - { when: { size: 42 }, set: { max_cost_evals: 12000000000 } }
+  - { when: { size: 48 }, set: { max_cost_evals: 15500000000 } }
+  - { when: { size: 51 }, set: { max_cost_evals: 17000000000 } }
+  - { when: { size: 52 }, set: { max_cost_evals: 17500000000 } }
 output: { dir: results, format: parquet, level: compact }
 slurm: { time: "8:00:00", cpus: 1, mem: 4G, shards: items, max_concurrent: 50 }
