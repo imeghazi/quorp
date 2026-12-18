@@ -13,7 +13,7 @@ import os
 
 import numpy as np
 
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
 
 HERE = os.path.dirname(__file__)
 OUT = os.path.join(HERE, "decode_golden.json.gz")

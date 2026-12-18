@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
-from quantum_or_problems.problems.travelling_salesman.tsplib_optima import TSPLIB_OPTIMA
+from quorp.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman.tsplib_optima import TSPLIB_OPTIMA
 
 TSPLIB = os.path.join(os.path.dirname(__file__), "..", "instances", "tsplib")
 WITH_TOUR = [

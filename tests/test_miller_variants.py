@@ -10,8 +10,8 @@ import random
 
 import pytest
 
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.encodings import miller96 as m96
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.encodings import miller96 as m96
 
 
 def _flip(bits: str, j: int) -> str:

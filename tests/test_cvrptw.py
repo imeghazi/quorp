@@ -9,8 +9,8 @@ import itertools
 import numpy as np
 import pytest
 
-from quantum_or_problems.problems.cvrptw.problem import CVRPTWProblem
-from quantum_or_problems.solvers.cvrptw import default_instance
+from quorp.problems.cvrptw.problem import CVRPTWProblem
+from quorp.solvers.cvrptw import default_instance
 
 
 def _classical_run(instructions, bits):

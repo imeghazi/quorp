@@ -5,7 +5,7 @@
 #   truncated_group  reference from block1_ifvqe_encodings
 # Same settings as boolean-analysis-encodings/block1_ifvqe_*.yaml, so the four are comparable with
 # block1. miller and truncated_group repeat block1 configs (same results); to run only the new
-# encodings: qor submit ... --set encodings=[miller94,miller96]
+# encodings: quorp submit ... --set encodings=[miller94,miller96]
 name: miller_variants_ifvqe
 builder: tsp_iterative
 runner: numpy

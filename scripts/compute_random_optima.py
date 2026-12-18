@@ -18,8 +18,8 @@ run whose ILP is not proved optimal (time limit) is reported and not stored.
 import argparse
 import time
 
-from quantum_or_problems.problems.travelling_salesman import random_optima
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman import random_optima
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 
 def main(argv=None):

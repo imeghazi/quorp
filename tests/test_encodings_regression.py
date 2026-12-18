@@ -11,7 +11,7 @@ import os
 
 import pytest
 
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
 
 with gzip.open(os.path.join(os.path.dirname(__file__), "data", "decode_golden.json.gz"), "rt") as _f:
     CASES = sorted(json.load(_f))

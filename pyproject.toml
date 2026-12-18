@@ -10,7 +10,7 @@ allow-direct-references = true
 tsplib95 = { git = "https://github.com/imeghazi/tsplib95", branch = "master" }
 
 [project]
-name = "quantum-or-problems"
+name = "quorp"
 version = "0.1.0"
 description = "Quantum Operations Research Problems Definition and Solving"
 requires-python = ">=3.13,<3.14"
@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-qor = "quantum_or_problems.cli.__main__:main"
+quorp = "quorp.cli.__main__:main"
 
 [project.optional-dependencies]
 
@@ -69,7 +69,7 @@ bayesian = ["quantum-or-lib[bayesian]"]
 scipy = ["quantum-or-lib[scipy]"]
 all-optimizers = ["quantum_or_lib[all-optimizers]"]
 
-all = ["quantum-or-lib[all]", "quantum-or-problems[vqa,tsp,influence,analysis,fast]"]
+all = ["quantum-or-lib[all]", "quorp[vqa,tsp,influence,analysis,fast]"]
 
 [tool.uv]
 conflicts = [

@@ -12,20 +12,20 @@ from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.experiments import sharding
 from quantum_or_lib.runners.numpy_runner import NumpyFastRunner
 
-from quantum_or_problems.cli.slurm import n_shards, render, time_for_size
-from quantum_or_problems.experiments import build
-from quantum_or_problems.experiments.registry import SpecError
-from quantum_or_problems.problems.travelling_salesman import random_optima
-from quantum_or_problems.problems.travelling_salesman.algorithms.classical import (
+from quorp.cli.slurm import n_shards, render, time_for_size
+from quorp.experiments import build
+from quorp.experiments.registry import SpecError
+from quorp.problems.travelling_salesman import random_optima
+from quorp.problems.travelling_salesman.algorithms.classical import (
     GRASP,
     PBIL,
     TwoOptDescent,
 )
-from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import (
+from quorp.problems.travelling_salesman.algorithms.iterative import (
     Iterative,
     canonical_tour_hash,
 )
-from quantum_or_problems.problems.travelling_salesman.algorithms.local_search.two_opt import (
+from quorp.problems.travelling_salesman.algorithms.local_search.two_opt import (
     best_improving_2opt_move,
     best_improving_2opt_move_by_avg_gain,
     best_improving_2opt_move_np,
@@ -33,7 +33,7 @@ from quantum_or_problems.problems.travelling_salesman.algorithms.local_search.tw
     tour_length,
     two_opt_descent,
 )
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 SILENT = OutputLevel.SILENT
 FAST = dict(p=1, max_eval=8, num_shots=30, tol=0.01, patience=4)
@@ -121,7 +121,7 @@ def test_iterative_counters(inner, recenter):
 def test_random_permutation_recenters_on_a_uniformly_random_tour():
     """The move is np.random.permutation(n): the next round's base tour is a
     uniformly random tour, whatever the round found."""
-    from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import RECENTER
+    from quorp.problems.travelling_salesman.algorithms.iterative import RECENTER
 
     problem, alg, r = _iterative("fvqe", "random_permutation", n_rounds=3)
     assert r.extra["n_2opt_moves"] == 2 and r.extra["stop_reason"] == "max_rounds"
@@ -330,7 +330,7 @@ def test_unmerged_shards_are_all_read(tmp_path, n):
     import polars as pl
     from quantum_or_lib.io import build_path
 
-    from quantum_or_problems.analysis.utils import _read_kind
+    from quorp.analysis.utils import _read_kind
 
     for i in range(n):
         path = build_path(str(tmp_path), "", "", "parquet", kind="runs", shard_id=i, n_shards=n, include_id=False)
@@ -340,11 +340,11 @@ def test_unmerged_shards_are_all_read(tmp_path, n):
 
 
 def test_merge_skips_unfinished_experiments_and_merges_the_others(tmp_path, capsys):
-    """qor merge on a run folder: an experiment with missing shard files is
+    """quorp merge on a run folder: an experiment with missing shard files is
     reported and left alone, the complete ones are still merged (exit 1)."""
     import polars as pl
 
-    from quantum_or_problems.cli.__main__ import main
+    from quorp.cli.__main__ import main
 
     for name, present in (("a_done", [1, 2, 3]), ("b_running", [1, 3])):
         exp = tmp_path / name
@@ -358,8 +358,8 @@ def test_merge_skips_unfinished_experiments_and_merges_the_others(tmp_path, caps
 
 
 @pytest.mark.parametrize("optimizer", ["parameter_shift", "cobyla"])
-def test_qor_solve_tsp_vqe(optimizer, capsys):
-    from quantum_or_problems.solvers import main
+def test_quorp_solve_tsp_vqe(optimizer, capsys):
+    from quorp.solvers import main
 
     main("tsp-vqe", ["--size", "6", "--encoding", "miller", "--optimizer", optimizer,
                      "--iters", "3", "--shots", "20", "--output", "silent"])
@@ -377,7 +377,7 @@ def _spec(**extra):
 
 
 def test_spec_rejects_unknown_params_with_a_suggestion():
-    from quantum_or_problems.cli.spec import expand
+    from quorp.cli.spec import expand
 
     bad = _spec(overrides=[{"when": {"size": 6}, "set": {"rencenters": ["two_opt_random"]}}])
     with pytest.raises(SpecError, match="did you mean 'recenters'"):
@@ -387,7 +387,7 @@ def test_spec_rejects_unknown_params_with_a_suggestion():
 
 
 def test_spec_override_cannot_select_elements_of_a_list_param():
-    from quantum_or_problems.cli.spec import expand
+    from quorp.cli.spec import expand
 
     bad = _spec(overrides=[{"when": {"encodings": ["miller"]},
                             "set": {"recenters": ["two_opt_random"]}}])
@@ -396,7 +396,7 @@ def test_spec_override_cannot_select_elements_of_a_list_param():
 
 
 def test_spec_warns_on_an_override_matching_no_point(capsys):
-    from quantum_or_problems.cli.spec import expand
+    from quorp.cli.spec import expand
 
     points = expand(_spec(overrides=[{"when": {"size": 8}, "set": {"iters": 5}},
                                      {"when": {"size": 99}, "set": {"iters": 7}}]))
@@ -408,7 +408,7 @@ def test_spec_warns_on_an_override_matching_no_point(capsys):
 def test_all_experiment_specs_expand():
     import glob
 
-    from quantum_or_problems.cli.spec import expand, load_spec
+    from quorp.cli.spec import expand, load_spec
 
     for path in glob.glob("experiments/**/*.yaml", recursive=True):
         assert expand(load_spec(path)), path

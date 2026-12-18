@@ -17,11 +17,11 @@ from quantum_or_lib.algorithms import FVQE, CVaRVQE
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import NumpyFastRunner
 
-from quantum_or_problems.problems.travelling_salesman import _numba
-from quantum_or_problems.problems.travelling_salesman.algorithms.iterative import Iterative
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.kernels._blake2b import blake2b
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman import _numba
+from quorp.problems.travelling_salesman.algorithms.iterative import Iterative
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.kernels._blake2b import blake2b
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 needs_numba = pytest.mark.skipif(not _numba.AVAILABLE, reason="numba not installed (extra 'fast')")
 

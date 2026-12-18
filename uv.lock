@@ -2,14 +2,14 @@ version = 1
 revision = 5
 requires-python = "==3.13.*"
 conflicts = [[
-    { package = "quantum-or-problems", extra = "ibm" },
-    { package = "quantum-or-problems", extra = "matcha" },
+    { package = "quorp", extra = "ibm" },
+    { package = "quorp", extra = "matcha" },
 ], [
-    { package = "quantum-or-problems", extra = "all-runners" },
-    { package = "quantum-or-problems", extra = "matcha" },
+    { package = "quorp", extra = "all-runners" },
+    { package = "quorp", extra = "matcha" },
 ], [
-    { package = "quantum-or-problems", extra = "all" },
-    { package = "quantum-or-problems", extra = "matcha" },
+    { package = "quorp", extra = "all" },
+    { package = "quorp", extra = "matcha" },
 ]]
 
 [[package]]
@@ -2433,15 +2433,15 @@ name = "qiskit"
 version = "1.4.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dill", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "numpy", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "python-dateutil", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "rustworkx", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "scipy", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "stevedore", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "symengine", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "sympy", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "typing-extensions", marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
+    { name = "dill", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "numpy", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "python-dateutil", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "rustworkx", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "scipy", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "stevedore", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "symengine", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "sympy", marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "typing-extensions", marker = "extra == 'extra-5-quorp-matcha'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/36/52/00703630afd3b072283eeb1eab5f9ccda2b6d9f3e94c9b2ba776cd33fae1/qiskit-1.4.6.tar.gz", hash = "sha256:e004df4eb0a4bba61e75e6b1d71813341b35f04ccb49673fe62df3ff7f79ba2b", size = 3943639, upload-time = "2026-06-12T18:59:10.504Z" }
 wheels = [
@@ -2485,8 +2485,8 @@ dependencies = [
     { name = "numpy" },
     { name = "psutil" },
     { name = "python-dateutil" },
-    { name = "qiskit", version = "1.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "qiskit", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-19-quantum-or-problems-all' or extra == 'extra-19-quantum-or-problems-all-runners' or extra == 'extra-19-quantum-or-problems-ibm' or extra != 'extra-19-quantum-or-problems-matcha'" },
+    { name = "qiskit", version = "1.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "qiskit", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-quorp-all' or extra == 'extra-5-quorp-all-runners' or extra == 'extra-5-quorp-ibm' or extra != 'extra-5-quorp-matcha'" },
     { name = "scipy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/07/6c/6b8b35f67159401580665c59ae64d676bef9e85aac4d2a50831cbe32f652/qiskit_aer-0.17.2.tar.gz", hash = "sha256:134eef8e509311955a15be543d2ba368f988f3583a2bc1f548af3196da820eb4", size = 6551618, upload-time = "2025-09-17T13:55:25.165Z" }
@@ -2544,7 +2544,7 @@ name = "qiskit-qasm3-import"
 version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "openqasm3", extra = ["parser"], marker = "extra == 'extra-19-quantum-or-problems-all' or extra == 'extra-19-quantum-or-problems-all-runners' or extra == 'extra-19-quantum-or-problems-ibm' or extra != 'extra-19-quantum-or-problems-matcha'" },
+    { name = "openqasm3", extra = ["parser"], marker = "extra == 'extra-5-quorp-all' or extra == 'extra-5-quorp-all-runners' or extra == 'extra-5-quorp-ibm' or extra != 'extra-5-quorp-matcha'" },
     { name = "qiskit", version = "2.4.2", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ea/e4/0229893ae295763a9273e47a7b1a8f10599ee49c2963750440d56a4b0023/qiskit_qasm3_import-0.6.0.tar.gz", hash = "sha256:6b763ee58538b33eaf5aaa8126b687f3c03f26c4d28e6a4f04f9be24a6b184ff", size = 37141, upload-time = "2025-06-10T16:34:11.287Z" }
@@ -2681,8 +2681,8 @@ pennylane = [
     { name = "pennylane-lightning" },
 ]
 qiskit = [
-    { name = "qiskit", version = "1.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
-    { name = "qiskit", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-19-quantum-or-problems-all' or extra == 'extra-19-quantum-or-problems-all-runners' or extra == 'extra-19-quantum-or-problems-ibm' or extra != 'extra-19-quantum-or-problems-matcha'" },
+    { name = "qiskit", version = "1.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-quorp-matcha'" },
+    { name = "qiskit", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-quorp-all' or extra == 'extra-5-quorp-all-runners' or extra == 'extra-5-quorp-ibm' or extra != 'extra-5-quorp-matcha'" },
     { name = "qiskit-aer" },
 ]
 scipy = [
@@ -2690,7 +2690,7 @@ scipy = [
 ]
 
 [[package]]
-name = "quantum-or-problems"
+name = "quorp"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -2711,7 +2711,7 @@ all = [
     { name = "pyfwht" },
     { name = "pyqubo" },
     { name = "python-tsp" },
-    { name = "quantum-or-lib", extra = ["all"], marker = "extra == 'extra-19-quantum-or-problems-all' or extra == 'extra-19-quantum-or-problems-all-runners' or extra == 'extra-19-quantum-or-problems-ibm' or extra != 'extra-19-quantum-or-problems-matcha'" },
+    { name = "quantum-or-lib", extra = ["all"], marker = "extra == 'extra-5-quorp-all' or extra == 'extra-5-quorp-all-runners' or extra == 'extra-5-quorp-ibm' or extra != 'extra-5-quorp-matcha'" },
     { name = "scipy" },
     { name = "sympy" },
     { name = "tsplib95" },
@@ -2720,7 +2720,7 @@ all-optimizers = [
     { name = "quantum-or-lib", extra = ["all-optimizers"] },
 ]
 all-runners = [
-    { name = "quantum-or-lib", extra = ["ibm", "myqlm", "pennylane", "qiskit"], marker = "extra == 'extra-19-quantum-or-problems-all' or extra == 'extra-19-quantum-or-problems-all-runners' or extra == 'extra-19-quantum-or-problems-ibm' or extra != 'extra-19-quantum-or-problems-matcha'" },
+    { name = "quantum-or-lib", extra = ["ibm", "myqlm", "pennylane", "qiskit"], marker = "extra == 'extra-5-quorp-all' or extra == 'extra-5-quorp-all-runners' or extra == 'extra-5-quorp-ibm' or extra != 'extra-5-quorp-matcha'" },
 ]
 analysis = [
     { name = "matplotlib" },
@@ -2733,7 +2733,7 @@ fast = [
     { name = "numba" },
 ]
 ibm = [
-    { name = "quantum-or-lib", extra = ["ibm"], marker = "extra == 'extra-19-quantum-or-problems-ibm' or (extra == 'extra-19-quantum-or-problems-all' or extra == 'extra-19-quantum-or-problems-all-runners') and extra == 'extra-19-quantum-or-problems-matcha'" },
+    { name = "quantum-or-lib", extra = ["ibm"], marker = "extra == 'extra-5-quorp-ibm' or (extra == 'extra-5-quorp-all' or extra == 'extra-5-quorp-all-runners') and extra == 'extra-5-quorp-matcha'" },
 ]
 ilp = [
     { name = "quantum-or-lib", extra = ["ilp"] },
@@ -2742,7 +2742,7 @@ influence = [
     { name = "pyfwht" },
 ]
 matcha = [
-    { name = "quantum-or-lib", extra = ["matcha"], marker = "extra == 'extra-19-quantum-or-problems-matcha'" },
+    { name = "quantum-or-lib", extra = ["matcha"], marker = "extra == 'extra-5-quorp-matcha'" },
 ]
 myqlm = [
     { name = "quantum-or-lib", extra = ["myqlm"] },
@@ -2802,7 +2802,7 @@ requires-dist = [
     { name = "quantum-or-lib", extras = ["qiskit"], marker = "extra == 'qiskit'" },
     { name = "quantum-or-lib", extras = ["qiskit", "myqlm", "pennylane", "ibm"], marker = "extra == 'all-runners'" },
     { name = "quantum-or-lib", extras = ["scipy"], marker = "extra == 'scipy'" },
-    { name = "quantum-or-problems", extras = ["vqa", "tsp", "influence", "analysis", "fast"], marker = "extra == 'all'" },
+    { name = "quorp", extras = ["vqa", "tsp", "influence", "analysis", "fast"], marker = "extra == 'all'" },
     { name = "scipy", marker = "extra == 'analysis'", specifier = ">=1.10" },
     { name = "sympy", marker = "extra == 'vqa'" },
     { name = "tsplib95", marker = "extra == 'tsp'", git = "https://github.com/imeghazi/tsplib95?branch=master" },

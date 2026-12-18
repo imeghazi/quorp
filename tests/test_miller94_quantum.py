@@ -14,15 +14,15 @@ import pytest
 from quantum_or_lib.runners import NumpyFastRunner
 from quantum_or_lib.runners._hamiltonian import expectation_from_counts
 
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.encodings._position_register import (
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.encodings._position_register import (
     hobo_energies,
     hobo_pauli,
     hobo_terms,
     positions_to_tour,
     register_width,
 )
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 # The lib's sparse statevector (lib main >= 2eb0a80; not on lib dev).
 _sparse = pytest.importorskip("quantum_or_lib.runners._sparse")

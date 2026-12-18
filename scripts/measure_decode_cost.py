@@ -24,8 +24,8 @@ import time
 
 import numpy as np
 
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 ENCODINGS = ["miller", "lehmer", "gray_trotter", "random", "group", "truncated_group"]
 

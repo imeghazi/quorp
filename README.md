@@ -1,4 +1,4 @@
-# quantum-or-problems
+# quorp
 
 [![License: CeCILL](https://img.shields.io/badge/License-CeCILL-blue.svg)](https://cecill.info/licences/Licence_CeCILL_V2.1-en.html)
 
@@ -20,17 +20,17 @@ The `fast` extra (`numba`) compiles the decoding of every encoding except one-ho
 ## Architecture
 
 ```
-quantum-or-problems/
+quorp/
 ├── experiments/                 # Experiment specs (YAML) — what to run, with which parameters
 ├── results/                     # Experiment outputs (git-ignored)
 ├── logs/                        # SLURM logs + frozen specs of submitted jobs (git-ignored)
 ├── .env.example                 # Template for private SLURM settings (copy to .env)
 ├── scripts/                     # Analysis and benchmark scripts
-└── src/quantum_or_problems/
+└── src/quorp/
     ├── problems/                # Problem models (travelling_salesman, vertex_cover, cheeger)
     ├── experiments/             # Experiment builders + computations, registered by name
-    ├── solvers/                 # One algorithm on one instance (`qor solve`)
-    ├── cli/                     # `qor` command: solve / run / submit / merge / show / list
+    ├── solvers/                 # One algorithm on one instance (`quorp solve`)
+    ├── cli/                     # `quorp` command: solve / run / submit / merge / show / list
     └── analysis/                # Analysis code (influence, stats, plots helpers)
 ```
 
@@ -38,46 +38,46 @@ quantum-or-problems/
 
 - **TSP**: encodings `OneHot`, `OneHotFixed` (city 0 fixed, (n-1)² qubits), `Lehmer`, `Miller` (original implementation, not one-to-one; kept for existing results), `Miller96` (`miller96`: the 1996 construction corrected to be one-to-one), `Miller94` (`miller94`: 1994 Theorem 6a, one-to-one, every bit flip exchanges exactly two cities, ~½ n log₂ n qubits), `GrayTrotter`, `Group`, `TruncatedGroup`, `RandomTSP`; algorithms FVQE, CVaR-VQE, the Iterative framework (below; IterativeFVQE = FVQE + 2-opt rounds), QAOA (one-hot with X mixer, or constraint-preserving QAOA-XY), and the classical baselines TwoOptDescent, GRASP and PBIL. Random instances are generated from fixed seeds, so every algorithm/encoding is compared on the same instances.
 - **Iterative framework** (`algorithms/iterative.py`): rounds of an *inner* algorithm (`fvqe`, `vqe`, `cvar_vqe`, `pbil`) alternated with a *recentering* move (`two_opt_best`, `two_opt_sample`, `two_opt_random`, `random_permutation`: restart around a uniformly random tour) composed into the decoding. IterativeFVQE is `Iterative(inner="fvqe")` (same labels and config_ids as before). Loop detection: every run records the hash of the tour each move was made for (`extra.round_base_tours`, `n_revisits`, `first_cycle_round`); opt-in `tabu: true` never recenters on a tour already used, `cycle_limit: C` stops once one is revisited C times.
-- **Vertex Cover** (Quantum Minimum Finding): `qor solve vc`.
-- **CVRP-TW** (capacitated vehicle routing with time windows, Quantum Minimum Finding): `qor solve cvrptw`. Customers in a sequence (ceil(log2 n) qubits each) plus one "back to the depot first" flag per position; the oracle checks range, all-different, capacity, time windows and cost < threshold with reversible arithmetic, then uncomputes (`problems/cvrptw/`). Runs on the numpy runner (its sparse statevector is auto-detected: 3 customers, 83 qubits, in about a second). Needs the lib's `cvrptw-grover` branch (abstract MCX, `QCircuit.inverse`, sparse statevector). **Cheeger cut**: `scripts/bench_cheeger.py`.
+- **Vertex Cover** (Quantum Minimum Finding): `quorp solve vc`.
+- **CVRP-TW** (capacitated vehicle routing with time windows, Quantum Minimum Finding): `quorp solve cvrptw`. Customers in a sequence (ceil(log2 n) qubits each) plus one "back to the depot first" flag per position; the oracle checks range, all-different, capacity, time windows and cost < threshold with reversible arithmetic, then uncomputes (`problems/cvrptw/`). Runs on the numpy runner (its sparse statevector is auto-detected: 3 customers, 83 qubits, in about a second). Needs the lib's `cvrptw-grover` branch (abstract MCX, `QCircuit.inverse`, sparse statevector). **Cheeger cut**: `scripts/bench_cheeger.py`.
 
 ## Trying an algorithm on one instance
 
-`qor solve <solver>` runs one algorithm on one instance and compares it with the optimum when there is one. Each solver has its own options (`qor solve <solver> --help`). Random instances are built from `--size`/`--seed` the same way as in experiments, so `--size 6 --seed 3` is the same instance everywhere.
+`quorp solve <solver>` runs one algorithm on one instance and compares it with the optimum when there is one. Each solver has its own options (`quorp solve <solver> --help`). Random instances are built from `--size`/`--seed` the same way as in experiments, so `--size 6 --seed 3` is the same instance everywhere.
 
 ```bash
-qor solve tsp-fvqe  --size 6 --seed 3 --encoding miller --iters 200 --draw img/fvqe.png
-qor solve tsp-vqe   --size 6 --encoding miller --optimizer cobyla       # plain sampled VQE (or parameter_shift --lr 0.1)
-qor solve tsp-ifvqe --size 8 --encoding lehmer --rounds 5 --runner aer_mps
-qor solve tsp-qaoa  --size 4 --p 2
-qor solve tsp-fvqe  --file instances/laposte_pic.tsp --encoding truncated_group
-qor solve tsp-fvqe  --file burma14.tsp --opt-file burma14.opt.tour --encoding miller   # known optimum, free
-qor solve tsp-ifvqe --size 8 --optimum ilp                                            # compute the optimum
-qor solve vc        --path 4 --runner numpy
+quorp solve tsp-fvqe  --size 6 --seed 3 --encoding miller --iters 200 --draw img/fvqe.png
+quorp solve tsp-vqe   --size 6 --encoding miller --optimizer cobyla       # plain sampled VQE (or parameter_shift --lr 0.1)
+quorp solve tsp-ifvqe --size 8 --encoding lehmer --rounds 5 --runner aer_mps
+quorp solve tsp-qaoa  --size 4 --p 2
+quorp solve tsp-fvqe  --file instances/laposte_pic.tsp --encoding truncated_group
+quorp solve tsp-fvqe  --file burma14.tsp --opt-file burma14.opt.tour --encoding miller   # known optimum, free
+quorp solve tsp-ifvqe --size 8 --optimum ilp                                            # compute the optimum
+quorp solve vc        --path 4 --runner numpy
 ```
 
-Common options: `--size`/`--seed` or `--file` (+ `--opt-file`), `--runner`, `--output verbose`, `--optimum exact|ilp`, `--save results.csv` (appends a row), `--draw tour.png`. `qor list` lists the solvers.
+Common options: `--size`/`--seed` or `--file` (+ `--opt-file`), `--runner`, `--output verbose`, `--optimum exact|ilp`, `--save results.csv` (appends a row), `--draw tour.png`. `quorp list` lists the solvers.
 
 **Optimum.** Nothing is computed by default: it can be extremely long. A TSPLIB optimal tour (`--opt-file x.opt.tour`, the `.opt.tour` files distributed with TSPLIB) gives it for free. `--optimum exact` (Held-Karp, small instances only) or `--optimum ilp` (ILP solver) computes it; with an opt file as well, a warning is printed if they disagree. Experiments take the same choice as params, see [Optimum](#optimum).
 
-The code is in `src/quantum_or_problems/solvers/` (one module per solver: its options, then problem → runner → algorithm → run). To try something no solver offers (another ansatz, optimizer, initial parameters), copy a solver module. Add a solver: a module with `DESCRIPTION`, `add_args(parser)` and `run(args)`, listed in `SOLVERS` (`solvers/__init__.py`).
+The code is in `src/quorp/solvers/` (one module per solver: its options, then problem → runner → algorithm → run). To try something no solver offers (another ansatz, optimizer, initial parameters), copy a solver module. Add a solver: a module with `DESCRIPTION`, `add_args(parser)` and `run(args)`, listed in `SOLVERS` (`solvers/__init__.py`).
 
-Influence of the encodings outside an experiment: `qor analyse influence --sizes 4 5 6 --encodings lehmer miller [--out influence.parquet]` (exact + estimated influence per instance, needs the `influence` extra; `qor analyse influence --help`).
+Influence of the encodings outside an experiment: `quorp analyse influence --sizes 4 5 6 --encodings lehmer miller [--out influence.parquet]` (exact + estimated influence per instance, needs the `influence` extra; `quorp analyse influence --help`).
 
 Other scripts: `scripts/bench_cheeger.py`, `scripts/compute_random_optima.py`, `scripts/measure_decode_cost.py`, `scripts/estimate_campaign_cost.py`.
 
 ## Running experiments
 
-An experiment is a YAML spec in `experiments/` that refers to a **builder**, a Python function registered in `src/quantum_or_problems/experiments/` (`qor list` lists them with their default params). The builder turns parameters into algorithm configs and instances. Everything runs through the `qor` CLI, locally or on SLURM, and every result ends up in one table for analysis.
+An experiment is a YAML spec in `experiments/` that refers to a **builder**, a Python function registered in `src/quorp/experiments/` (`quorp list` lists them with their default params). The builder turns parameters into algorithm configs and instances. Everything runs through the `quorp` CLI, locally or on SLURM, and every result ends up in one table for analysis.
 
 ```bash
-qor list                                                          # solvers, builders (+ defaults), computations, runners
-qor show   experiments/tsp_ifvqe_encodings.yaml --set size=8      # print the resolved experiments, run nothing
-qor run    experiments/tsp_ifvqe_encodings.yaml --set size=6 instances=2 iters=20 rounds=2
-qor submit experiments/tsp_ifvqe_encodings.yaml --dry-run         # print the sbatch scripts
-qor submit experiments/tsp_ifvqe_encodings.yaml --set 'size=[22,24]'
-qor merge  results/<run_tag>                                      # merge the shards of every experiment of a run
-qor run    results/<run_tag>/<folder>/<folder>.yaml               # re-run a past experiment exactly
+quorp list                                                          # solvers, builders (+ defaults), computations, runners
+quorp show   experiments/tsp_ifvqe_encodings.yaml --set size=8      # print the resolved experiments, run nothing
+quorp run    experiments/tsp_ifvqe_encodings.yaml --set size=6 instances=2 iters=20 rounds=2
+quorp submit experiments/tsp_ifvqe_encodings.yaml --dry-run         # print the sbatch scripts
+quorp submit experiments/tsp_ifvqe_encodings.yaml --set 'size=[22,24]'
+quorp merge  results/<run_tag>                                      # merge the shards of every experiment of a run
+quorp run    results/<run_tag>/<folder>/<folder>.yaml               # re-run a past experiment exactly
 ```
 
 **One experiment = one instance size**, for random instances and instance files alike: one results folder (`..._size16`), one SLURM array, its instances inside (one array task per instance by default). Analysis does not depend on this layout: `load_results` reads any number of experiments and runs into one table (see [Analysing results](#analysing-results)).
@@ -108,7 +108,7 @@ The same `size` and `seed` give the same instance in every experiment, solver an
 
 ### TSPLIB instances (a folder, a subset, one file)
 
-Give `file:` instead of `size`/`instances`. `qor` reads the number of cities in each file's header and makes **one experiment per size**, exactly like a `size` grid; the files of that size are its instances:
+Give `file:` instead of `size`/`instances`. `quorp` reads the number of cities in each file's header and makes **one experiment per size**, exactly like a `size` grid; the files of that size are its instances:
 
 ```yaml
 name: tsplib_fvqe
@@ -126,11 +126,11 @@ slurm: { time: "24:00:00", mem: 16G, shards: instances }   # one task per file
 ```
 
 ```bash
-qor show tsplib.yaml                                                   # which sizes / files
-qor run  tsplib.yaml --set 'size=[16,24]'                              # only these sizes of the folder
-qor run  tsplib.yaml --set 'file=[instances/tsplib/gr24.tsp,instances/tsplib/ulysses16.tsp]'   # a subset
-qor run  tsplib.yaml --set 'file=instances/tsplib/gr*.tsp'            # a pattern
-qor run  tsplib.yaml --set file=instances/tsplib/ulysses16.tsp opt_file=instances/tsplib/ulysses16.opt.tour
+quorp show tsplib.yaml                                                   # which sizes / files
+quorp run  tsplib.yaml --set 'size=[16,24]'                              # only these sizes of the folder
+quorp run  tsplib.yaml --set 'file=[instances/tsplib/gr24.tsp,instances/tsplib/ulysses16.tsp]'   # a subset
+quorp run  tsplib.yaml --set 'file=instances/tsplib/gr*.tsp'            # a pattern
+quorp run  tsplib.yaml --set file=instances/tsplib/ulysses16.tsp opt_file=instances/tsplib/ulysses16.opt.tour
 ```
 
 `file:` takes a file, a folder, a glob pattern or a list of those. Instance ids are the file names without extension (`ulysses16`). Asymmetric instances (`.atsp`) are supported.
@@ -143,7 +143,7 @@ The optimum is what `gap_pct`, success rates and thresholds are measured against
 | :--- | :--- |
 | (nothing) | none, except a known one (`opt_file`, the published TSPLIB optimum, or the random-optima cache) |
 | `opt_file: auto` / a path | read from the TSPLIB `.opt.tour` file, free |
-| TSPLIB file without a tour | the published optimum ([`tsplib_optima.py`](src/quantum_or_problems/problems/travelling_salesman/tsplib_optima.py), symmetric instances up to a280), free; also checked against the tour when there is one |
+| TSPLIB file without a tour | the published optimum ([`tsplib_optima.py`](src/quorp/problems/travelling_salesman/tsplib_optima.py), symmetric instances up to a280), free; also checked against the tour when there is one |
 | `optimum: exact` | computed by the problem's exact algorithm (TSP: Held-Karp, small sizes only) |
 | `optimum: ilp` | computed by the ILP solver |
 
@@ -163,7 +163,7 @@ or `--set optimum=ilp`. A problem without the method (e.g. `ilp` on Cheeger) rai
 
 Seeds: with `run_seed` (default 0), each run is seeded from (run_seed, instance, run index), whatever the algorithm, and the seed is stored in its `extra.run_seed`; runs are reproducible and paired methods share their random numbers. `run_seed: null` disables it. `tau` sets the FVQE filter order (default: the problem's, 1 for the TSP). Exact definitions of every hyperparameter: [NOTES_hyperparams.md](NOTES_hyperparams.md).
 
-Stopping rules (`tsp_ifvqe_encodings`, also `qor solve tsp-ifvqe --plateau/--round-patience/--max-total-iters`):
+Stopping rules (`tsp_ifvqe_encodings`, also `quorp solve tsp-ifvqe --plateau/--round-patience/--max-total-iters`):
 
 | Param | Default | Effect |
 |---|---|---|
@@ -178,7 +178,7 @@ Each run's `extra` records why it stopped: `stop_reason` (FVQE: `plateau` / `max
 
 ### SLURM
 
-`qor submit` renders the sbatch script in Python and pipes it to `sbatch`, with one array job per experiment and one array task per shard (`slurm.shards`, by default one per instance). Private or site-specific options live in a git-ignored `.env`. Every `QOR_SLURM_<OPTION>` becomes `#SBATCH --<option>`:
+`quorp submit` renders the sbatch script in Python and pipes it to `sbatch`, with one array job per experiment and one array task per shard (`slurm.shards`, by default one per instance). Private or site-specific options live in a git-ignored `.env`. Every `QUORP_SLURM_<OPTION>` becomes `#SBATCH --<option>`:
 
 ```bash
 cp .env.example .env   # then fill in partition, account, mail...
@@ -197,22 +197,22 @@ slurm:
 
 **Random-instance optima.** `scripts/compute_random_optima.py --sizes 4 6 ... --instances 10` computes once (Held-Karp, ILP above 12 cities) the optimum of the random instances and stores it in `problems/travelling_salesman/data/random_optima.json` (commit it). `TSPProblem.load(size, seed)` then has a `known_optimum`, so experiments get c* with `optimum: null` instead of an ILP per task.
 
-The resolved spec of each submitted experiment is frozen in `logs/<run_tag>/<experiment>/`, so later edits to the YAML do not affect queued jobs. Other `slurm:` keys: `command` (default `uv run qor`) and `setup` (shell lines run before it, e.g. `module load ...`).
+The resolved spec of each submitted experiment is frozen in `logs/<run_tag>/<experiment>/`, so later edits to the YAML do not affect queued jobs. Other `slurm:` keys: `command` (default `uv run quorp`) and `setup` (shell lines run before it, e.g. `module load ...`).
 
 ### Outputs
 
-Names are built from the experiment's parts, never written by hand. Each `qor run` / `qor submit` call gets one run tag (a timestamp, or `--tag`), shared by all its experiments and shards:
+Names are built from the experiment's parts, never written by hand. Each `quorp run` / `quorp submit` call gets one run tag (a timestamp, or `--tag`), shared by all its experiments and shards:
 
 ```
 results/<run_tag>/
 └── tsp_fvqe_encodings_FVQE_size8/           # <name>_<algorithm classes>_<name_keys values>
     ├── tsp_fvqe_encodings_FVQE_size8.yaml   # manifest: resolved spec, algorithms, versions, commits
-    ├── runs-1_of_30.parquet ...             # one file per shard (runs-merged.parquet after qor merge)
+    ├── runs-1_of_30.parquet ...             # one file per shard (runs-merged.parquet after quorp merge)
     └── influence-1_of_30.parquet ...        # one file per computation and shard
 ```
 
 - **Runs** (`runs-*.parquet`): one row per run, only what is specific to it: `algorithm` (label, e.g. `FVQE-lehmer`), `instance_id`, `run_index`, `problem_size`, `num_qubits`, `final_best_cost`, `final_best_bitstring`, `time_to_solution`, `num_circuit_executions`, `optimal_cost`, `final_params`, `final_counts`, `histories`, `extra`.
-- **Manifest** (`<folder>.yaml`): everything shared, written once: the resolved spec (re-runnable with `qor run`), `algorithms` keyed by label (class, runner, tags such as the encoding, kwargs: shots, max_eval, p...), lib and package versions.
+- **Manifest** (`<folder>.yaml`): everything shared, written once: the resolved spec (re-runnable with `quorp run`), `algorithms` keyed by label (class, runner, tags such as the encoding, kwargs: shots, max_eval, p...), lib and package versions.
 
 ## Analysing results
 
@@ -220,7 +220,7 @@ results/<run_tag>/
 
 ```python
 import polars as pl
-from quantum_or_problems.analysis.utils import load_results
+from quorp.analysis.utils import load_results
 
 runs = load_results("results/20261205-180000")            # a run: all its experiments (sizes)
 runs = load_results(["results/run_a", "results/run_b"])   # several runs
@@ -246,7 +246,7 @@ plt.xlabel("cities"); plt.ylabel("mean gap to optimum (%)"); plt.legend()
 Statistics per instance and per algorithm/size (success rate, iterations to threshold, stabilization...):
 
 ```python
-from quantum_or_problems.analysis import stats
+from quorp.analysis import stats
 
 runs_m = stats.add_run_metrics(runs, threshold_ratio=1.05)              # per run
 per_instance = stats.aggregate(runs_m)                                   # per (experiment, algorithm, instance)
@@ -270,7 +270,7 @@ Pilot specs measure costs with as few iterations as possible: an iteration does 
 Equal-budget comparisons pair runs on (instance, seed) and cut the anytime curves at the reference's budget:
 
 ```python
-from quantum_or_problems.analysis.stats import cut_at_budget
+from quorp.analysis.stats import cut_at_budget
 runs = load_results(["results/<tag>"])
 moves = cut_at_budget(runs, ref="Iterative-fvqe-two_opt_best-miller", by="moves")   # 2-opt after as many moves
 evals = cut_at_budget(runs, ref="Iterative-fvqe-two_opt_best-miller", by="evals")   # GRASP/PBIL at equal evaluations
@@ -279,12 +279,12 @@ evals = cut_at_budget(runs, ref="Iterative-fvqe-two_opt_best-miller", by="evals"
 ## Adding an experiment or a computation
 
 ```python
-# src/quantum_or_problems/experiments/my_problem.py  (import it in experiments/__init__.py)
-from quantum_or_problems.experiments.registry import register_builder, register_computation
+# src/quorp/experiments/my_problem.py  (import it in experiments/__init__.py)
+from quorp.experiments.registry import register_builder, register_computation
 
 @register_builder("my_experiment", defaults={"size": 6, "seed": 0, "instances": 1, "runs": 1, "optimum": None})
 def build(p) -> dict:
-    """One-line description shown by `qor list`."""
+    """One-line description shown by `quorp list`."""
     return dict(
         algorithms=[...],                                    # AlgorithmConfig / sweep(...)
         problem_factory=lambda seed: MyProblem.generate_instance(p["size"], seed=seed),
@@ -303,20 +303,20 @@ def my_analysis(p: dict, **opts):
 
 Then reference it from a YAML spec (`builder: my_experiment`, `computations: {my_analysis: {...}}`). To make one experiment per instance size from instance files, pass `split=` to `register_builder` (see `split_by_size` in `experiments/tsp.py`).
 
-`p["key"]` is a required param: if it is missing or empty, `qor` stops with a message naming the builder and the param. `defaults` fill whatever the spec and `--set` leave out, and are recorded in the experiment's metadata.
+`p["key"]` is a required param: if it is missing or empty, `quorp` stops with a message naming the builder and the param. `defaults` fill whatever the spec and `--set` leave out, and are recorded in the experiment's metadata.
 
 ## Adding a New Problem
 
 To integrate a new OR problem into this repository, follow the strategy pattern established by the core library:
 
-1. Create the module: add a subfolder `src/quantum_or_problems/problems/<problem_name>`.
+1. Create the module: add a subfolder `src/quorp/problems/<problem_name>`.
 2. Define the problem: a class inheriting from `QuantumOptimizationProblem` (plus the mixins of the algorithms it supports: `FVQEMixin`, `QAOAMixin`, `QMFMixin`, `ILPMixin`...).
 3. Implement the interface. Generic code (solvers' report, experiments) relies only on it:
    - `decode(bitstring)` → solution, `cost(...)`, `is_feasible(bitstring, threshold)`, `format_solution(solution)`;
    - `solve_exactly()` → `{"solution": ..., "cost": ...}` (plus any extra keys);
    - `draw_solution(solution, filepath, optimal_solution=None)`.
 4. Give the class its own constructors for instances (as `TSPProblem.load(size=, seed=, file=, encoding=)` or `VertexCoverProblem.path_graph(n)`), so that builders, solvers and notebooks build the same instances. If the problem has several encodings, register them by name like `TSPEncoding` (a `name` class attribute, `create(n)` if the constructor needs the size), so specs can refer to them as `encodings: [...]`.
-5. Register an experiment builder in `src/quantum_or_problems/experiments/` and add a YAML spec in `experiments/` (see above).
+5. Register an experiment builder in `src/quorp/experiments/` and add a YAML spec in `experiments/` (see above).
 
 ```python
 from quantum_or_lib.core.mixins.fvqe import FVQEMixin

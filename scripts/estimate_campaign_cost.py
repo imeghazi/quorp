@@ -49,11 +49,11 @@ from collections import defaultdict
 import numpy as np
 import polars as pl
 
-from quantum_or_problems.analysis.utils import load_results
-from quantum_or_problems.cli.slurm import n_shards
-from quantum_or_problems.cli.spec import expand, load_spec
-from quantum_or_problems.experiments import build
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.analysis.utils import load_results
+from quorp.cli.slurm import n_shards
+from quorp.cli.spec import expand, load_spec
+from quorp.experiments import build
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
 
 
 DRIFT_MIN_ROUNDS = 50  # pilot runs with at least this many rounds measure the drift

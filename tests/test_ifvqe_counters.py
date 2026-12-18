@@ -5,10 +5,10 @@ import pytest
 from quantum_or_lib.core.output import OutputLevel
 from quantum_or_lib.runners import NumpyFastRunner
 
-from quantum_or_problems.problems.travelling_salesman.algorithms.iterative_fvqe import (
+from quorp.problems.travelling_salesman.algorithms.iterative_fvqe import (
     IterativeFVQE,
 )
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 
 def _run(base="best_sol", record=True, **kw):

@@ -16,8 +16,8 @@ import os
 from quantum_or_lib.algorithms import FVQE
 from quantum_or_lib.core.output import OutputLevel
 
-from quantum_or_problems.experiments.runners import RUNNER_NAMES, make_runner
-from quantum_or_problems.problems.cheeger.problem import CheegerProblem
+from quorp.experiments.runners import RUNNER_NAMES, make_runner
+from quorp.problems.cheeger.problem import CheegerProblem
 
 # ---------------------------------------------------------------------------
 # CLI

@@ -7,9 +7,9 @@ leaves the current encodings' names untouched.
 import numpy as np
 import pytest
 
-from quantum_or_problems.problems.travelling_salesman.encodings import TSPEncoding
-from quantum_or_problems.problems.travelling_salesman.encodings import legacy
-from quantum_or_problems.problems.travelling_salesman.problem import TSPProblem
+from quorp.problems.travelling_salesman.encodings import TSPEncoding
+from quorp.problems.travelling_salesman.encodings import legacy
+from quorp.problems.travelling_salesman.problem import TSPProblem
 
 assert legacy.__all__  # importing the package registers the legacy_* names
 
