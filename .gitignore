@@ -13,6 +13,7 @@ __pycache__/
 
 .env
 
+notebooks/.ipynb_checkpoints
 ipynb_checkpoints/
 notes.md
 
